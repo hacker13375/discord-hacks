@@ -311,6 +311,107 @@ TWEAKS = [
         ['dism /online /cleanup-image /startcomponentcleanup'], risk="medium"),
     action("Cleanup", "SFC system file check", "Scans and repairs protected system files.",
         ['sfc /scannow'], risk="medium"),
+
+    # ============================= ADVANCED / RISKY ADD-ONS =============================
+
+    # ---- Performance (advanced) ----
+    reg("Performance", "Disable paging executive", "Keeps the kernel in RAM instead of paging to disk (needs plenty of RAM).",
+        HKLM, r"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", "DisablePagingExecutive", DWORD, 1, 0, risk="medium"),
+    reg("Performance", "Disable Prefetcher", "Turns off prefetch (sometimes helps SSDs).",
+        HKLM, r"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters", "EnablePrefetcher", DWORD, 0, 3, risk="medium"),
+    reg("Performance", "Disable Superfetch (param)", "Turns off the Superfetch prefetch parameter.",
+        HKLM, r"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters", "EnableSuperfetch", DWORD, 0, 3, risk="medium"),
+    reg("Performance", "Enable Win32 long paths", "Allows paths longer than 260 characters.",
+        HKLM, r"SYSTEM\CurrentControlSet\Control\FileSystem", "LongPathsEnabled", DWORD, 1, 0),
+    cmd("Performance", "Disable NTFS 8.3 name creation", "Speeds up folders with many files (affects old apps).",
+        ['fsutil behavior set disable8dot3 1'], ['fsutil behavior set disable8dot3 0'], risk="medium"),
+    cmd("Performance", "Disable NTFS last-access stamp", "Stops updating last-access time on every file read.",
+        ['fsutil behavior set disablelastaccess 1'], ['fsutil behavior set disablelastaccess 0']),
+    cmd("Performance", "Disable CPU core parking", "Keeps all CPU cores awake (more power draw).",
+        ['powercfg -setacvalueindex scheme_current sub_processor 0cc5b647-c1df-4637-891a-dec35c318583 0',
+         'powercfg -setactive scheme_current'],
+        ['powercfg -setacvalueindex scheme_current sub_processor 0cc5b647-c1df-4637-891a-dec35c318583 100',
+         'powercfg -setactive scheme_current'], risk="medium"),
+
+    # ---- Security (aggressive / HIGH risk) ----
+    cmd("Security", "Disable Defender real-time protection", "Turns off Microsoft Defender live scanning. STRONGLY not recommended. (Tamper Protection may block this.)",
+        [r'reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows Defender" /v DisableAntiSpyware /t REG_DWORD /d 1 /f',
+         r'reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection" /v DisableRealtimeMonitoring /t REG_DWORD /d 1 /f'],
+        [r'reg delete "HKLM\SOFTWARE\Policies\Microsoft\Windows Defender" /v DisableAntiSpyware /f',
+         r'reg delete "HKLM\SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection" /v DisableRealtimeMonitoring /f'],
+        risk="high"),
+    cmd("Security", "Disable Windows Firewall", "Turns off the firewall on all profiles. Leaves you exposed.",
+        ['netsh advfirewall set allprofiles state off'],
+        ['netsh advfirewall set allprofiles state on'], risk="high"),
+    reg("Security", "Disable UAC entirely", "Stops all elevation prompts (reboot required). Big security drop.",
+        HKLM, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "EnableLUA", DWORD, 0, 1, risk="high"),
+    reg("Security", "Disable Edge SmartScreen", "Turns off SmartScreen in Microsoft Edge.",
+        HKLM, r"SOFTWARE\Policies\Microsoft\Edge", "SmartScreenEnabled", DWORD, 0, 1, risk="high"),
+    reg("Security", "Disable Core Isolation (Memory Integrity)", "Turns off HVCI. Can boost FPS, lowers security (reboot).",
+        HKLM, r"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity", "Enabled", DWORD, 0, 1, risk="high"),
+    cmd("Security", "Disable CPU mitigations (Spectre/Meltdown)", "Can improve performance, reduces protection against CPU exploits (reboot).",
+        [r'reg add "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management" /v FeatureSettingsOverride /t REG_DWORD /d 3 /f',
+         r'reg add "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management" /v FeatureSettingsOverrideMask /t REG_DWORD /d 3 /f'],
+        [r'reg delete "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management" /v FeatureSettingsOverride /f',
+         r'reg delete "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management" /v FeatureSettingsOverrideMask /f'],
+        risk="high"),
+    reg("Security", "Don't auto-reboot on BSOD", "Keeps the blue screen on display so you can read the error.",
+        HKLM, r"SYSTEM\CurrentControlSet\Control\CrashControl", "AutoReboot", DWORD, 0, 1),
+
+    # ---- Updates ----
+    reg("Updates", "Disable automatic updates", "Stops Windows auto-downloading/installing updates (you update manually).",
+        HKLM, r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU", "NoAutoUpdate", DWORD, 1, DELETE, risk="high"),
+    reg("Updates", "No auto-reboot while signed in", "Stops forced reboots while you're logged on.",
+        HKLM, r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU", "NoAutoRebootWithLoggedOnUsers", DWORD, 1, DELETE),
+    cmd("Updates", "Disable Windows Update service", "Fully stops the update service until re-enabled.",
+        ['sc stop wuauserv', 'sc config wuauserv start= disabled'],
+        ['sc config wuauserv start= demand', 'sc start wuauserv'], risk="high"),
+    reg("Updates", "Disable Store app auto-updates", "Stops the Microsoft Store updating apps automatically.",
+        HKLM, r"SOFTWARE\Policies\Microsoft\WindowsStore", "AutoDownload", DWORD, 2, DELETE),
+    reg("Updates", "Exclude drivers from Windows Update", "Stops Windows Update replacing your drivers.",
+        HKLM, r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ExcludeWUDriversInQualityUpdate", DWORD, 1, DELETE, risk="medium"),
+
+    # ---- Network (advanced) ----
+    reg("Network", "Disable IPv6", "Disables IPv6 system-wide (reboot). Can break some networks.",
+        HKLM, r"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters", "DisabledComponents", DWORD, 255, 0, risk="medium"),
+    reg("Network", "Remove QoS reserved bandwidth", "Frees the 20% bandwidth Windows reserves for QoS.",
+        HKLM, r"SOFTWARE\Policies\Microsoft\Windows\Psched", "NonBestEffortLimit", DWORD, 0, DELETE, risk="medium"),
+
+    # ---- Interface / quality of life ----
+    reg("Interface", "Explorer compact mode", "Tighter spacing in File Explorer (Win11).",
+        HKCU, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "UseCompactMode", DWORD, 1, 0),
+    reg("Interface", "Hide 'Recently added' in Start", "Removes the recently-added apps list.",
+        HKLM, r"SOFTWARE\Policies\Microsoft\Windows\Explorer", "HideRecentlyAddedApps", DWORD, 1, DELETE),
+    reg("Interface", "Disable recent docs tracking", "Stops Windows tracking recently opened documents.",
+        HKCU, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Start_TrackDocs", DWORD, 0, 1),
+    reg("Interface", "Always show all tray icons", "Shows every icon in the notification area.",
+        HKCU, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer", "EnableAutoTray", DWORD, 0, 1),
+    reg("Interface", "Disable Sticky Keys shortcut", "Stops the 5x-Shift Sticky Keys prompt.",
+        HKCU, r"Control Panel\Accessibility\StickyKeys", "Flags", SZ, "506", "510"),
+    reg("Interface", "Disable Filter Keys shortcut", "Stops the hold-Shift Filter Keys prompt.",
+        HKCU, r"Control Panel\Accessibility\Keyboard Response", "Flags", SZ, "122", "126"),
+    reg("Interface", "Disable Toggle Keys shortcut", "Stops the Toggle Keys beep prompt.",
+        HKCU, r"Control Panel\Accessibility\ToggleKeys", "Flags", SZ, "38", "62"),
+
+    # ---- Privacy (more) ----
+    reg("Privacy", "Disable Edge telemetry", "Stops Microsoft Edge usage metrics.",
+        HKLM, r"SOFTWARE\Policies\Microsoft\Edge", "MetricsReportingEnabled", DWORD, 0, 1),
+    reg("Privacy", "Disable Edge first-run screen", "Skips Edge's first-run setup experience.",
+        HKLM, r"SOFTWARE\Policies\Microsoft\Edge", "HideFirstRunExperience", DWORD, 1, DELETE),
+    reg("Privacy", "Disable online speech recognition", "Turns off cloud-based speech data sharing.",
+        HKCU, r"SOFTWARE\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy", "HasAccepted", DWORD, 0, 1),
+
+    # ---- Debloat ----
+    action("Debloat", "Uninstall OneDrive", "Removes the OneDrive client.",
+        [r'cmd /c "%SystemRoot%\System32\OneDriveSetup.exe /uninstall"',
+         r'cmd /c "%SystemRoot%\SysWOW64\OneDriveSetup.exe /uninstall"'], risk="medium"),
+    action("Debloat", "Clear Prefetch folder", "Empties C:\\Windows\\Prefetch.",
+        [r'cmd /c del /q /f /s "%WINDIR%\Prefetch\*" 2>nul']),
+    action("Debloat", "Clear all event logs", "Wipes every Windows event log.",
+        ['powershell -NoProfile -Command "Get-WinEvent -ListLog * -ErrorAction SilentlyContinue | '
+         'ForEach-Object { wevtutil cl \\"$($_.LogName)\\" 2>$null }"'], risk="medium"),
+    action("Debloat", "Remove Windows.old", "Deletes the old-Windows backup folder to reclaim space.",
+        [r'cmd /c rd /s /q "%SystemDrive%\Windows.old" 2>nul'], risk="medium"),
 ]
 
 

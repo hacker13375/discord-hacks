@@ -1,0 +1,635 @@
+#!/usr/bin/env python3
+"""
+Generate PC-Tweaker.hta from tweaks.py.
+
+The .hta is a self-contained Windows app: double-click it and it runs via the
+built-in mshta.exe (no Python, no install, no build step). This script just
+injects the 155 tweak definitions into the HTA template as JSON, so the data
+has a single source of truth.
+"""
+import json
+import os
+import tweaks as m
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "PC-Tweaker.hta")
+
+# Long-running one-shot actions get launched async (don't freeze the UI).
+LONG = {
+    "Run Disk Cleanup", "SFC system file check", "DISM component cleanup",
+    "Clear all event logs", "Clear Windows Update cache", "Remove Windows.old",
+    "Uninstall OneDrive",
+}
+
+
+def to_js():
+    out = []
+    for t in m.TWEAKS:
+        d = {"kind": t["kind"], "cat": t["cat"], "name": t["name"],
+             "desc": t["desc"], "risk": t["risk"]}
+        if t["name"] in LONG:
+            d["async"] = True
+        if t["kind"] == "reg":
+            d["hive"] = t["hive"]
+            d["key"] = t["key"]
+            d["val"] = t["val"]
+            d["vtype"] = t["vtype"]
+            d["on"] = t["on"]
+            d["off"] = t["off"]
+        else:
+            d["on"] = t["on"]
+            d["off"] = t.get("off", [])
+        out.append(d)
+    return out
+
+
+TEMPLATE = r'''<!DOCTYPE html>
+<html>
+<head>
+<meta http-equiv="x-ua-compatible" content="ie=edge">
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>PC Tweaker</title>
+<hta:application id="oHTA"
+    applicationname="PC Tweaker"
+    border="thin"
+    borderstyle="normal"
+    caption="yes"
+    icon=""
+    maximizebutton="yes"
+    minimizebutton="yes"
+    scroll="no"
+    singleinstance="yes"
+    contextmenu="no"
+    selection="no" />
+<style>
+* { box-sizing: border-box; -ms-user-select: none; }
+html, body { height: 100%; margin: 0; padding: 0; overflow: hidden;
+    font-family: "Segoe UI", Tahoma, sans-serif; background: #0d0e12; color: #e6e8ee; }
+#bg { position: fixed; top: 0; left: 0; z-index: 0; }
+.app { position: relative; z-index: 1; display: flex; height: 100%; }
+
+/* sidebar */
+.sidebar { width: 210px; min-width: 210px; height: 100%; display: flex; flex-direction: column;
+    background: rgba(18,20,27,0.82); border-right: 1px solid rgba(255,255,255,0.06); }
+.brand { padding: 18px 18px 8px 18px; }
+.brand .t { font-size: 20px; font-weight: 700; letter-spacing: .5px; }
+.brand .s { font-size: 11px; color: #8a90a0; margin-top: 2px; }
+.cats { flex: 1; overflow-y: auto; padding: 8px 8px 8px 8px; }
+.cat { display: flex; justify-content: space-between; align-items: center; padding: 9px 12px;
+    margin: 2px 0; border-radius: 8px; cursor: pointer; color: #b9bfcc; font-size: 13px;
+    border-left: 3px solid transparent; transition: background .12s, color .12s; }
+.cat:hover { background: rgba(255,255,255,0.05); color: #fff; }
+.cat.active { background: rgba(255,255,255,0.07); color: #fff; }
+.cat .n { background: rgba(255,255,255,0.08); border-radius: 10px; padding: 1px 8px; font-size: 11px; color: #cfd3dd; }
+.fxbtn { margin: 10px; padding: 11px; border-radius: 10px; text-align: center; cursor: pointer;
+    font-weight: 600; font-size: 13px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08); }
+.fxbtn:hover { background: rgba(255,255,255,0.1); }
+
+/* main */
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.topbar { display: flex; align-items: center; gap: 10px; padding: 14px 18px; }
+.search { flex: 1; background: rgba(18,20,27,0.85); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 10px; padding: 10px 14px; color: #fff; font-size: 13px; outline: none; }
+.count { font-size: 12px; color: #8a90a0; white-space: nowrap; }
+.list { flex: 1; overflow-y: auto; padding: 4px 14px 14px 14px; }
+
+/* card */
+.card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin: 7px 0;
+    background: rgba(24,26,34,0.78); border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 12px; transition: border-color .12s, transform .06s; }
+.card:hover { border-color: rgba(255,255,255,0.16); }
+.card .strip { width: 4px; align-self: stretch; border-radius: 4px; background: transparent; }
+.card.r-medium .strip { background: #f5a623; }
+.card.r-high .strip { background: #ff4d6d; }
+.card .body { flex: 1; min-width: 0; }
+.card .nm { font-size: 14px; font-weight: 600; }
+.card .badge { font-size: 10px; text-transform: uppercase; letter-spacing: .5px; padding: 1px 7px;
+    border-radius: 6px; margin-left: 8px; vertical-align: middle; }
+.badge.medium { background: rgba(245,166,35,0.18); color: #f5a623; }
+.badge.high { background: rgba(255,77,109,0.18); color: #ff6b84; }
+.badge.oneshot { background: rgba(120,130,160,0.2); color: #aeb6cc; }
+.card .ds { font-size: 12px; color: #868d9e; margin-top: 3px; line-height: 1.4; }
+
+/* toggle */
+.toggle { width: 46px; height: 26px; border-radius: 20px; background: rgba(255,255,255,0.12);
+    position: relative; cursor: pointer; flex: 0 0 auto; transition: background .15s; }
+.toggle .k { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+    background: #fff; transition: left .15s; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+.toggle.on .k { left: 23px; }
+
+/* action bar */
+.actionbar { display: flex; align-items: center; gap: 10px; padding: 12px 18px;
+    background: rgba(18,20,27,0.82); border-top: 1px solid rgba(255,255,255,0.06); }
+.btn { padding: 11px 18px; border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 600;
+    border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.06); color: #fff; }
+.btn:hover { background: rgba(255,255,255,0.12); }
+.btn.acc { border: none; }
+.btn.acc:hover { filter: brightness(1.1); }
+.admin { margin-left: auto; font-size: 12px; }
+.admin.no { color: #ff6b84; cursor: pointer; text-decoration: underline; }
+.admin.yes { color: #3ddc84; }
+
+/* overlays */
+.overlay { position: fixed; z-index: 10; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(5,6,10,0.68); display: none; align-items: center; justify-content: center; }
+.overlay.show { display: flex; }
+.panel { width: 560px; max-width: 92%; max-height: 86%; overflow-y: auto; border-radius: 16px;
+    background: rgba(22,24,32,0.98); border: 1px solid rgba(255,255,255,0.1); padding: 22px; }
+.panel h2 { margin: 0 0 4px 0; font-size: 18px; }
+.panel .sub { color: #8a90a0; font-size: 12px; margin-bottom: 16px; }
+.sect { font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: #8a90a0; margin: 16px 0 8px; }
+.fxgrid { display: flex; flex-wrap: wrap; gap: 8px; }
+.fx { padding: 9px 13px; border-radius: 9px; cursor: pointer; font-size: 13px;
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); }
+.fx:hover { background: rgba(255,255,255,0.1); }
+.sw { width: 30px; height: 30px; border-radius: 50%; cursor: pointer; display: inline-block;
+    margin-right: 8px; border: 2px solid transparent; }
+.row { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
+.row label { width: 90px; font-size: 13px; color: #b9bfcc; }
+input[type=range] { flex: 1; }
+.closebtn { margin-top: 18px; }
+.res { font-family: Consolas, monospace; font-size: 12px; white-space: pre-wrap; word-wrap: break-word;
+    background: rgba(0,0,0,0.3); border-radius: 10px; padding: 12px; max-height: 320px; overflow-y: auto; }
+.res .ok { color: #3ddc84; } .res .fail { color: #ff6b84; }
+
+/* toast */
+#toast { position: fixed; z-index: 20; right: 18px; bottom: 18px; }
+.tm { background: rgba(30,33,43,0.97); border: 1px solid rgba(255,255,255,0.12); color: #fff;
+    padding: 12px 16px; border-radius: 10px; margin-top: 8px; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+
+/* scrollbars (IE) */
+body { scrollbar-base-color: #2a2d38; scrollbar-arrow-color: #8a90a0; scrollbar-face-color: #2a2d38;
+    scrollbar-track-color: #15161c; scrollbar-highlight-color: #2a2d38; scrollbar-shadow-color: #15161c;
+    scrollbar-3dlight-color: #2a2d38; scrollbar-darkshadow-color: #15161c; }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div class="app">
+  <div class="sidebar">
+    <div class="brand"><div class="t">PC Tweaker</div><div class="s" id="brandsub">155 tweaks</div></div>
+    <div class="cats" id="cats"></div>
+    <div class="fxbtn" id="openfx">&#9881; Customize look</div>
+  </div>
+  <div class="main">
+    <div class="topbar">
+      <input class="search" id="search" placeholder="Filter tweaks..." />
+      <span class="count" id="count"></span>
+      <div class="btn" id="selall">Select all</div>
+      <div class="btn" id="clearall">Clear</div>
+    </div>
+    <div class="list" id="list"></div>
+    <div class="actionbar">
+      <div class="btn acc" id="apply">Apply selected</div>
+      <div class="btn" id="revert">Revert selected</div>
+      <div class="btn" id="backup">Backup registry</div>
+      <div class="btn" id="restore">Restore point</div>
+      <span class="admin" id="admin"></span>
+    </div>
+  </div>
+</div>
+
+<!-- Customize overlay -->
+<div class="overlay" id="fxov">
+  <div class="panel">
+    <h2>Customize look</h2>
+    <div class="sub">Live background &amp; theme. Saved automatically.</div>
+    <div class="sect">Background effect</div>
+    <div class="fxgrid" id="fxlist"></div>
+    <div class="sect">Accent color</div>
+    <div id="swlist"></div>
+    <div class="sect">Motion</div>
+    <div class="row"><label>Speed</label><input type="range" id="speed" min="0" max="30" value="10" /></div>
+    <div class="row"><label>Density</label><input type="range" id="density" min="3" max="20" value="10" /></div>
+    <div class="row"><label>Glow</label><div class="toggle on" id="glow"><div class="k"></div></div></div>
+    <div class="btn acc closebtn" id="closefx">Done</div>
+  </div>
+</div>
+
+<!-- Results overlay -->
+<div class="overlay" id="resov">
+  <div class="panel">
+    <h2 id="restitle">Results</h2>
+    <div class="sub" id="ressub"></div>
+    <div class="res" id="resbody"></div>
+    <div class="btn acc closebtn" id="closeres">Close</div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script type="text/javascript">
+var TWEAKS = @@DATA@@;
+
+/* ---------- small helpers ---------- */
+var raf = window.requestAnimationFrame || window.msRequestAnimationFrame ||
+    function (cb) { return window.setTimeout(function () { cb(+new Date()); }, 16); };
+function $(id) { return document.getElementById(id); }
+function sh() { return new ActiveXObject("WScript.Shell"); }
+function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function hexToRgba(h, a) {
+    h = h.replace("#", "");
+    var r = parseInt(h.substring(0, 2), 16), g = parseInt(h.substring(2, 4), 16), b = parseInt(h.substring(4, 6), 16);
+    return "rgba(" + r + "," + g + "," + b + "," + a + ")";
+}
+
+/* ---------- config / theme ---------- */
+var ACCENTS = ["#5865f2", "#00d1b2", "#ff4d6d", "#f5a623", "#8b5cf6", "#22c55e", "#e11d48", "#38bdf8"];
+var EFFECTS = [["stars", "\u2726 Stars"], ["network", "\u2b22 Particles"], ["matrix", "\u22ee Matrix"],
+    ["snow", "\u2744 Snow"], ["bubbles", "\u25cb Bubbles"], ["aurora", "\u2248 Aurora"], ["off", "\u25a2 None"]];
+var FX = { mode: "stars", speed: 1.0, density: 1.0, glow: true, accent: "#5865f2" };
+var BG = "#0d0e12";
+
+function cfgPath() {
+    try {
+        var base = sh().ExpandEnvironmentStrings("%USERPROFILE%") + "\\PCTweaker";
+        return base + "\\config.json";
+    } catch (e) { return null; }
+}
+function loadCfg() {
+    try {
+        var p = cfgPath(); if (!p) return;
+        var fso = new ActiveXObject("Scripting.FileSystemObject");
+        if (!fso.FileExists(p)) return;
+        var f = fso.OpenTextFile(p, 1); var txt = f.ReadAll(); f.Close();
+        var c = eval("(" + txt + ")");
+        if (c.mode) FX.mode = c.mode;
+        if (c.accent) FX.accent = c.accent;
+        if (c.speed != null) FX.speed = c.speed;
+        if (c.density != null) FX.density = c.density;
+        if (c.glow != null) FX.glow = c.glow;
+    } catch (e) {}
+}
+function saveCfg() {
+    try {
+        var base = sh().ExpandEnvironmentStrings("%USERPROFILE%") + "\\PCTweaker";
+        sh().Run('cmd /c if not exist "' + base + '" mkdir "' + base + '"', 0, true);
+        var fso = new ActiveXObject("Scripting.FileSystemObject");
+        var f = fso.CreateTextFile(base + "\\config.json", true);
+        f.Write('{"mode":"' + FX.mode + '","accent":"' + FX.accent + '","speed":' + FX.speed +
+            ',"density":' + FX.density + ',"glow":' + (FX.glow ? "true" : "false") + '}');
+        f.Close();
+    } catch (e) {}
+}
+
+var dynSheet = null;
+try { dynSheet = document.createStyleSheet(); } catch (e) {}
+function applyAccent() {
+    if (!dynSheet) return;
+    var a = FX.accent;
+    dynSheet.cssText =
+        ".btn.acc{background:" + a + ";}" +
+        ".cat.active{border-left-color:" + a + ";}" +
+        ".toggle.on{background:" + a + ";}" +
+        ".sw.sel{border-color:#fff;box-shadow:0 0 0 3px " + hexToRgba(a, 0.5) + ";}" +
+        ".fx.sel{border-color:" + a + ";background:" + hexToRgba(a, 0.18) + ";}" +
+        ".brand .t{text-shadow:0 0 18px " + hexToRgba(a, 0.6) + ";}";
+}
+
+/* ---------- canvas background ---------- */
+var cv, cx, W, H, parts = [], cols = [], mchars = "01<>[]{}#$%*+=/\\|";
+function resize() {
+    cv.width = W = document.body.clientWidth;
+    cv.height = H = document.body.clientHeight;
+    rebuild();
+}
+function clamp(n, lo, hi) { return n < lo ? lo : (n > hi ? hi : n); }
+function rebuild() {
+    parts = []; cols = [];
+    var dens = clamp(FX.density, 0.3, 2.0), i, n;
+    if (FX.mode === "stars") {
+        n = clamp(Math.round(W * H / 6500 * dens), 20, 420);
+        for (i = 0; i < n; i++) parts.push({ x: Math.random() * W, y: Math.random() * H, z: Math.random() * 1.6 + 0.5,
+            tw: Math.random() * 6.28, vx: (Math.random() - 0.5) * 0.25, vy: (Math.random() - 0.5) * 0.25 });
+    } else if (FX.mode === "network") {
+        n = clamp(Math.round(W * H / 15000 * dens), 15, 170);
+        for (i = 0; i < n; i++) parts.push({ x: Math.random() * W, y: Math.random() * H,
+            vx: (Math.random() - 0.5) * 0.7, vy: (Math.random() - 0.5) * 0.7 });
+    } else if (FX.mode === "snow") {
+        n = clamp(Math.round(W * H / 9000 * dens), 20, 320);
+        for (i = 0; i < n; i++) parts.push({ x: Math.random() * W, y: Math.random() * H,
+            r: Math.random() * 2.5 + 1, ph: Math.random() * 6.28, vy: Math.random() * 0.6 + 0.4 });
+    } else if (FX.mode === "bubbles") {
+        n = clamp(Math.round(W * H / 17000 * dens), 10, 150);
+        for (i = 0; i < n; i++) parts.push({ x: Math.random() * W, y: Math.random() * H,
+            r: Math.random() * 18 + 6, vy: Math.random() * 0.6 + 0.3, ph: Math.random() * 6.28 });
+    } else if (FX.mode === "matrix") {
+        var c = Math.floor(W / 14);
+        for (i = 0; i < c; i++) cols.push(Math.random() * H);
+    } else if (FX.mode === "aurora") {
+        for (i = 0; i < 5; i++) parts.push({ x: Math.random() * W, y: Math.random() * H,
+            r: Math.random() * 220 + 160, a: Math.random() * 6.28, s: Math.random() * 0.01 + 0.004 });
+    }
+}
+function frame() {
+    var sp = clamp(FX.speed, 0.1, 3.0), i, j, p;
+    if (FX.mode === "off") { cx.fillStyle = BG; cx.fillRect(0, 0, W, H); }
+    else if (FX.mode === "matrix") {
+        cx.fillStyle = "rgba(13,14,18,0.14)"; cx.fillRect(0, 0, W, H);
+        cx.fillStyle = FX.accent; cx.font = "13px Consolas";
+        for (i = 0; i < cols.length; i++) {
+            cx.fillText(mchars.charAt(Math.floor(Math.random() * mchars.length)), i * 14, cols[i]);
+            cols[i] += 12 * sp;
+            if (cols[i] > H && Math.random() > 0.975) cols[i] = 0;
+        }
+    } else {
+        cx.fillStyle = BG; cx.fillRect(0, 0, W, H);
+        if (FX.mode === "stars") {
+            for (i = 0; i < parts.length; i++) {
+                p = parts[i]; p.tw += 0.03 * sp; var al = 0.35 + 0.6 * Math.abs(Math.sin(p.tw));
+                p.x += p.vx * sp * p.z; p.y += p.vy * sp * p.z;
+                if (p.x < 0) p.x = W; if (p.x > W) p.x = 0; if (p.y < 0) p.y = H; if (p.y > H) p.y = 0;
+                if (FX.glow && p.z > 1.3) { cx.globalAlpha = al * 0.22; cx.fillStyle = FX.accent; cx.fillRect(p.x - 1, p.y - 1, p.z + 2, p.z + 2); }
+                cx.globalAlpha = al; cx.fillStyle = "#ffffff"; cx.fillRect(p.x, p.y, p.z, p.z);
+            }
+            cx.globalAlpha = 1;
+        } else if (FX.mode === "network") {
+            for (i = 0; i < parts.length; i++) { p = parts[i]; p.x += p.vx * sp; p.y += p.vy * sp;
+                if (p.x < 0 || p.x > W) p.vx *= -1; if (p.y < 0 || p.y > H) p.vy *= -1; }
+            cx.strokeStyle = FX.accent;
+            for (i = 0; i < parts.length; i++) for (j = i + 1; j < parts.length; j++) {
+                var dx = parts[i].x - parts[j].x, dy = parts[i].y - parts[j].y, d = dx * dx + dy * dy;
+                if (d < 13000) { cx.globalAlpha = (1 - d / 13000) * 0.5; cx.beginPath();
+                    cx.moveTo(parts[i].x, parts[i].y); cx.lineTo(parts[j].x, parts[j].y); cx.stroke(); }
+            }
+            cx.globalAlpha = 1; cx.fillStyle = FX.accent;
+            for (i = 0; i < parts.length; i++) { cx.beginPath(); cx.arc(parts[i].x, parts[i].y, 2, 0, 6.2832); cx.fill(); }
+        } else if (FX.mode === "snow") {
+            cx.fillStyle = "#ffffff";
+            for (i = 0; i < parts.length; i++) { p = parts[i]; p.ph += 0.02 * sp; p.y += p.vy * sp; p.x += Math.sin(p.ph) * 0.5;
+                if (p.y > H) { p.y = -5; p.x = Math.random() * W; }
+                cx.globalAlpha = 0.8; cx.beginPath(); cx.arc(p.x, p.y, p.r, 0, 6.2832); cx.fill(); }
+            cx.globalAlpha = 1;
+        } else if (FX.mode === "bubbles") {
+            cx.strokeStyle = FX.accent; cx.lineWidth = 1.5;
+            for (i = 0; i < parts.length; i++) { p = parts[i]; p.ph += 0.02 * sp; p.y -= p.vy * sp; p.x += Math.sin(p.ph) * 0.4;
+                if (p.y < -30) { p.y = H + 30; p.x = Math.random() * W; }
+                cx.globalAlpha = 0.5; cx.beginPath(); cx.arc(p.x, p.y, p.r, 0, 6.2832); cx.stroke(); }
+            cx.globalAlpha = 1;
+        } else if (FX.mode === "aurora") {
+            try { cx.globalCompositeOperation = "lighter"; } catch (e) {}
+            for (i = 0; i < parts.length; i++) { p = parts[i]; p.a += p.s * sp * 2;
+                p.x += Math.cos(p.a) * 0.5 * sp; p.y += Math.sin(p.a * 0.7) * 0.4 * sp;
+                if (p.x < -p.r) p.x = W + p.r; if (p.x > W + p.r) p.x = -p.r;
+                if (p.y < -p.r) p.y = H + p.r; if (p.y > H + p.r) p.y = -p.r;
+                var g = cx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
+                g.addColorStop(0, hexToRgba(FX.accent, 0.22)); g.addColorStop(1, hexToRgba(FX.accent, 0));
+                cx.fillStyle = g; cx.beginPath(); cx.arc(p.x, p.y, p.r, 0, 6.2832); cx.fill(); }
+            try { cx.globalCompositeOperation = "source-over"; } catch (e) {}
+        }
+    }
+    raf(frame);
+}
+
+/* ---------- admin ---------- */
+function isAdmin() {
+    try { return sh().Run("cmd /c net session >nul 2>&1", 0, true) === 0; } catch (e) { return false; }
+}
+function htaPath() {
+    try {
+        var cl = oHTA.commandLine, mt = cl.match(/([a-zA-Z]:\\[^"]*?\.hta)/);
+        if (mt) return mt[1];
+    } catch (e) {}
+    try {
+        var h = decodeURIComponent(location.href).replace(/^file:\/+/, "").replace(/\//g, "\\");
+        return h;
+    } catch (e) { return ""; }
+}
+function restartAdmin() {
+    try { new ActiveXObject("Shell.Application").ShellExecute("mshta.exe", '"' + htaPath() + '"', "", "runas", 1);
+        window.close(); } catch (e) { alert("Could not elevate: " + e.message); }
+}
+
+/* ---------- command engine ---------- */
+var DELETE = "__DELETE__";
+function regCmd(t, dir) {
+    var full = t.hive + "\\" + t.key, v = t[dir];
+    if (v === DELETE) return 'reg delete "' + full + '" /v "' + t.val + '" /f';
+    return 'reg add "' + full + '" /v "' + t.val + '" /t ' + t.vtype + ' /d "' + v + '" /f';
+}
+function runOne(cmd, wait) {
+    try { return sh().Run("cmd /c " + cmd, 0, wait !== false); } catch (e) { return -1; }
+}
+function applyTweak(t, dir) {
+    if (t.kind === "action" && dir === "off") return { ok: true, note: "no revert" };
+    if (t.kind === "reg") { var rc = runOne(regCmd(t, dir), true); return { ok: rc === 0, note: "exit " + rc }; }
+    var cmds = t[dir] || [], allok = true, k;
+    if (t["async"] && dir === "on") {
+        for (k = 0; k < cmds.length; k++) runOne(cmds[k], false);
+        return { ok: true, note: "launched" };
+    }
+    for (k = 0; k < cmds.length; k++) { var r = runOne(cmds[k], true); if (r !== 0) allok = false; }
+    return { ok: allok, note: "" };
+}
+function keysFor(list) {
+    var seen = [], i, k, mt;
+    for (i = 0; i < list.length; i++) {
+        var t = list[i];
+        if (t.kind === "reg") { var key = t.hive + "\\" + t.key; if (indexOf(seen, key) < 0) seen.push(key); }
+        else {
+            var cmds = (t.on || []);
+            for (k = 0; k < cmds.length; k++) {
+                mt = cmds[k].match(/reg\s+(?:add|delete)\s+"([^"]+)"/i);
+                if (mt && indexOf(seen, mt[1]) < 0) seen.push(mt[1]);
+            }
+        }
+    }
+    return seen;
+}
+function indexOf(arr, v) { for (var i = 0; i < arr.length; i++) if (arr[i] === v) return i; return -1; }
+function stamp() {
+    var d = new Date(), p = function (x) { return (x < 10 ? "0" : "") + x; };
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+}
+function doBackup(list) {
+    var keys = keysFor(list);
+    if (!keys.length) return null;
+    var folder = sh().ExpandEnvironmentStrings("%USERPROFILE%") + "\\PCTweaker\\backups\\" + stamp();
+    runOne('mkdir "' + folder + '"', true);
+    for (var i = 0; i < keys.length; i++) runOne('reg export "' + keys[i] + '" "' + folder + '\\key_' + i + '.reg" /y', true);
+    return folder;
+}
+
+/* ---------- selection state & rendering ---------- */
+var sel = [];                 // sel[globalIndex] = true/false
+for (var qi = 0; qi < TWEAKS.length; qi++) sel.push(false);
+var curCat = "All", query = "";
+
+function cats() {
+    var o = [], i; for (i = 0; i < TWEAKS.length; i++) if (indexOf(o, TWEAKS[i].cat) < 0) o.push(TWEAKS[i].cat);
+    return o;
+}
+function matches(i) {
+    var t = TWEAKS[i];
+    if (curCat === "High risk") { if (t.risk !== "high") return false; }
+    else if (curCat !== "All" && t.cat !== curCat) return false;
+    if (query) { var q = query.toLowerCase();
+        if (t.name.toLowerCase().indexOf(q) < 0 && t.desc.toLowerCase().indexOf(q) < 0) return false; }
+    return true;
+}
+function renderCats() {
+    var html = "", list = cats(), i, c, n;
+    var mk = function (label, key, count) {
+        return '<div class="cat' + (curCat === key ? ' active' : '') + '" data-cat="' + key + '">' +
+            '<span>' + label + '</span><span class="n">' + count + '</span></div>';
+    };
+    var high = 0; for (i = 0; i < TWEAKS.length; i++) if (TWEAKS[i].risk === "high") high++;
+    html += mk("All", "All", TWEAKS.length);
+    html += mk("\u26a0 High risk", "High risk", high);
+    for (c = 0; c < list.length; c++) {
+        n = 0; for (i = 0; i < TWEAKS.length; i++) if (TWEAKS[i].cat === list[c]) n++;
+        html += mk(list[c], list[c], n);
+    }
+    $("cats").innerHTML = html;
+}
+function renderList() {
+    var html = "", i, shown = 0;
+    for (i = 0; i < TWEAKS.length; i++) {
+        if (!matches(i)) continue;
+        shown++;
+        var t = TWEAKS[i], badge = "";
+        if (t.risk === "high") badge = '<span class="badge high">high risk</span>';
+        else if (t.risk === "medium") badge = '<span class="badge medium">medium</span>';
+        if (t.kind === "action") badge += '<span class="badge oneshot">one-shot</span>';
+        html += '<div class="card r-' + (t.risk || "none") + '">' +
+            '<div class="strip"></div>' +
+            '<div class="body"><div class="nm">' + esc(t.name) + badge + '</div>' +
+            '<div class="ds">' + esc(t.desc) + '</div></div>' +
+            '<div class="toggle' + (sel[i] ? ' on' : '') + '" data-idx="' + i + '"><div class="k"></div></div>' +
+            '</div>';
+    }
+    $("list").innerHTML = html || '<div class="ds" style="padding:30px;text-align:center">No tweaks match your filter.</div>';
+    var selc = 0; for (i = 0; i < sel.length; i++) if (sel[i]) selc++;
+    $("count").innerHTML = shown + " shown &middot; " + selc + " selected";
+}
+
+/* ---------- event wiring ---------- */
+function onClick(el, fn) { if (el) el.onclick = fn; }
+function init() {
+    cv = $("bg"); cx = cv.getContext("2d");
+    loadCfg(); applyAccent(); resize(); raf(frame);
+    window.onresize = resize;
+
+    $("brandsub").innerHTML = TWEAKS.length + " tweaks";
+    renderCats(); renderList();
+
+    // category clicks (delegate)
+    $("cats").onclick = function () {
+        var s = window.event.srcElement; while (s && !s.getAttribute("data-cat")) s = s.parentElement;
+        if (s) { curCat = s.getAttribute("data-cat"); renderCats(); renderList(); }
+    };
+    // toggle clicks (delegate)
+    $("list").onclick = function () {
+        var s = window.event.srcElement; while (s && !s.getAttribute("data-idx")) s = s.parentElement;
+        if (s) { var idx = parseInt(s.getAttribute("data-idx"), 10); sel[idx] = !sel[idx]; renderList(); }
+    };
+    $("search").onkeyup = function () { query = $("search").value; renderList(); };
+
+    onClick($("selall"), function () { for (var i = 0; i < TWEAKS.length; i++) if (matches(i)) sel[i] = true; renderList(); });
+    onClick($("clearall"), function () { for (var i = 0; i < sel.length; i++) sel[i] = false; renderList(); });
+    onClick($("apply"), function () { runSelected("on"); });
+    onClick($("revert"), function () { runSelected("off"); });
+    onClick($("backup"), function () {
+        var list = selected(); if (!list.length) { toast("Select some tweaks first."); return; }
+        toast("Backing up..."); var f = doBackup(list); toast(f ? "Backed up to " + f : "No registry keys to back up.");
+    });
+    onClick($("restore"), function () {
+        toast("Creating restore point...");
+        window.setTimeout(function () {
+            var rc = runOne('powershell -NoProfile -ExecutionPolicy Bypass -Command "Enable-ComputerRestore -Drive \'C:\\\'; Checkpoint-Computer -Description \'PC Tweaker\' -RestorePointType MODIFY_SETTINGS"', true);
+            toast(rc === 0 ? "Restore point created." : "Failed - System Protection may be off for C:.");
+        }, 60);
+    });
+
+    // admin badge
+    var adm = $("admin");
+    if (isAdmin()) { adm.className = "admin yes"; adm.innerHTML = "\u2714 Administrator"; }
+    else { adm.className = "admin no"; adm.innerHTML = "\u26a0 Not admin - click to restart elevated"; adm.onclick = restartAdmin; }
+
+    buildFxPanel();
+    onClick($("openfx"), function () { $("fxov").className = "overlay show"; });
+    onClick($("closefx"), function () { $("fxov").className = "overlay"; saveCfg(); });
+    onClick($("closeres"), function () { $("resov").className = "overlay"; });
+
+    try { window.resizeTo(1120, 780); } catch (e) {}
+}
+
+function selected() { var o = [], i; for (i = 0; i < TWEAKS.length; i++) if (sel[i]) o.push(TWEAKS[i]); return o; }
+
+function runSelected(dir) {
+    var list = selected();
+    if (!list.length) { toast("Nothing selected. Tick some tweaks first."); return; }
+    if (!isAdmin()) { if (!confirm("You are not running as administrator - HKLM/service tweaks will fail.\n\nContinue anyway? (Cancel, then click the admin link to restart elevated.)")) return; }
+    var verb = dir === "on" ? "Apply" : "Revert", high = [], i;
+    for (i = 0; i < list.length; i++) if (list[i].risk === "high") high.push(list[i].name);
+    var warn = high.length ? "\n\nHIGH-RISK selected:\n - " + high.join("\n - ") : "";
+    if (!confirm(verb + " " + list.length + " tweak(s)?\nA registry backup is saved first." + warn)) return;
+
+    toast(verb + "ing " + list.length + " tweak(s)...");
+    window.setTimeout(function () {
+        var folder = doBackup(list), results = [], okc = 0, r;
+        for (i = 0; i < list.length; i++) {
+            r = applyTweak(list[i], dir); if (r.ok) okc++;
+            results.push('<span class="' + (r.ok ? "ok" : "fail") + '">[' + (r.ok ? "OK  " : "FAIL") + ']</span> ' +
+                esc(list[i].name) + (r.note ? "  (" + r.note + ")" : ""));
+        }
+        $("restitle").innerHTML = verb + ": " + okc + " / " + list.length + " succeeded";
+        $("ressub").innerHTML = (folder ? "Backup: " + esc(folder) : "No registry backup needed") +
+            " &middot; a reboot/sign-out may be needed for some tweaks.";
+        $("resbody").innerHTML = results.join("<br>");
+        $("resov").className = "overlay show";
+    }, 60);
+}
+
+/* ---------- customize panel ---------- */
+function buildFxPanel() {
+    var h = "", i;
+    for (i = 0; i < EFFECTS.length; i++)
+        h += '<div class="fx' + (FX.mode === EFFECTS[i][0] ? ' sel' : '') + '" data-fx="' + EFFECTS[i][0] + '">' + EFFECTS[i][1] + '</div>';
+    $("fxlist").innerHTML = h;
+    $("fxlist").onclick = function () {
+        var s = window.event.srcElement; while (s && !s.getAttribute("data-fx")) s = s.parentElement;
+        if (s) { FX.mode = s.getAttribute("data-fx"); rebuild(); buildFxPanel(); saveCfg(); }
+    };
+    h = "";
+    for (i = 0; i < ACCENTS.length; i++)
+        h += '<div class="sw' + (FX.accent === ACCENTS[i] ? ' sel' : '') + '" style="background:' + ACCENTS[i] + '" data-acc="' + ACCENTS[i] + '"></div>';
+    $("swlist").innerHTML = h;
+    $("swlist").onclick = function () {
+        var s = window.event.srcElement;
+        if (s && s.getAttribute("data-acc")) { FX.accent = s.getAttribute("data-acc"); applyAccent(); buildFxPanel(); saveCfg(); }
+    };
+    $("speed").value = Math.round(FX.speed * 10);
+    $("density").value = Math.round(FX.density * 10);
+    $("speed").onchange = function () { FX.speed = this.value / 10; saveCfg(); };
+    $("density").onchange = function () { FX.density = this.value / 10; rebuild(); saveCfg(); };
+    var g = $("glow"); g.className = "toggle" + (FX.glow ? " on" : "");
+    g.onclick = function () { FX.glow = !FX.glow; g.className = "toggle" + (FX.glow ? " on" : ""); saveCfg(); };
+}
+
+/* ---------- toast ---------- */
+function toast(msg) {
+    var d = document.createElement("div"); d.className = "tm"; d.innerHTML = esc(msg);
+    $("toast").appendChild(d);
+    window.setTimeout(function () { try { $("toast").removeChild(d); } catch (e) {} }, 3800);
+}
+
+window.onload = init;
+</script>
+</body>
+</html>
+'''
+
+
+def main():
+    data = json.dumps(to_js(), ensure_ascii=True, separators=(",", ":"))
+    html = TEMPLATE.replace("@@DATA@@", data)
+    with open(OUT, "w", encoding="utf-8") as fh:
+        fh.write(html)
+    print("Wrote", OUT)
+    print("Tweaks embedded:", len(m.TWEAKS))
+    print("File size: %.1f KB" % (len(html) / 1024.0))
+
+
+if __name__ == "__main__":
+    main()

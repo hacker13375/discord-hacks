@@ -1,65 +1,95 @@
 # PC Tweaker
 
-A lightweight Windows optimization utility with **120 toggleable tweaks** across
-9 categories, a dark tabbed UI, automatic registry backups, and one-click revert.
+A Windows optimization app with **155 toggleable tweaks** across 11 categories,
+a fully animated UI, live-switchable background effects, and color theming.
 
-Built with nothing but Python's standard library (`tkinter`), so the compiled
-`.exe` is small and dependency-free.
+There are **two ways to run it** — pick whichever you like:
 
-## Categories (120 tweaks)
+## ⭐ Option A — `PC-Tweaker.hta`  (no install, recommended)
 
-| Category | Count | Examples |
-|----------|-------|----------|
-| Privacy | 30 | Disable telemetry, advertising ID, Cortana, suggested content, consumer features |
-| Performance | 16 | Best-performance visuals, zero menu delay, foreground priority, disable background apps |
-| Services | 12 | Disable SysMain, DiagTrack, Xbox services, Remote Registry, Error Reporting |
-| Gaming | 11 | Game Mode, disable Game DVR, HAGS, network throttling off, games task priority |
-| Interface | 21 | Show file extensions, dark mode, classic right-click menu, left-align taskbar |
-| Security | 8 | Disable AutoRun, raise UAC, disable SMBv1, Controlled Folder Access, disable LLMNR |
-| Network | 8 | Disable update P2P, raise user ports, Cloudflare DNS, flush DNS, reset Winsock |
-| Power | 6 | High/Ultimate performance plan, disable hibernation & Fast Startup |
-| Cleanup | 8 | Clear temp, empty Recycle Bin, clear Update cache, SFC, DISM |
+**Just double-click `PC-Tweaker.hta`.** It runs through `mshta.exe`, which is
+built into every copy of Windows — so **no Python, no setup, nothing to install**.
+It asks for administrator rights automatically.
 
-Run `python pc_tweaker.py --list` to print every tweak.
+This is the version with the amazing animated UI:
 
-## How to build the .exe (on Windows)
+- **Live animated background** with 7 effects you can switch on the fly:
+  **Stars** (floating/twinkling), **Particles** (connected network), **Matrix** rain,
+  **Snow**, **Bubbles**, **Aurora**, or **None**.
+- **8 accent colors** — the whole UI recolors instantly.
+- **Speed / density sliders** and a **glow toggle**.
+- Your look is **saved automatically** to `%USERPROFILE%\PCTweaker\config.json`,
+  so it's remembered next time.
+- Sidebar categories, instant search filter, custom toggle switches, risk badges,
+  and a results screen.
 
-1. Install [Python 3.8+](https://www.python.org/downloads/) and tick **"Add Python to PATH"**.
-2. Double-click **`build.bat`** (or run it in a terminal).
-3. Your app appears at `dist\PC-Tweaker.exe` — a single portable file.
+Click **⚙ Customize look** (bottom-left) to change any of it.
 
-Or run it without building:
+## Option B — native `.exe`  (needs Python once, to build)
 
-```bat
-python pc_tweaker.py
-```
+If you specifically want a compiled `.exe`, run **`build.bat`** on a PC with
+[Python](https://www.python.org/downloads/) installed (tick "Add to PATH").
+It produces `dist\PC-Tweaker.exe` via PyInstaller. This is the simpler tkinter
+UI (no animations). Most people should just use the `.hta`.
 
-## How it works / safety
+## The 155 tweaks
 
-- **Admin elevation:** the app requests administrator rights on launch (UAC prompt).
-  Many tweaks write to `HKLM`, which needs admin.
-- **Automatic backup:** before applying anything, every registry key it will touch is
-  exported to `%USERPROFILE%\PCTweaker\backups\<timestamp>\`. To undo a registry change,
-  double-click the matching `.reg` file.
-- **Revert:** every reversible tweak restores the Windows default. Items marked
-  **[one-shot]** (e.g. "Flush DNS", "SFC scan") just run once and have no revert.
-- **Restore point:** the "Restore point" button creates a Windows System Restore point
-  (needs System Protection enabled on C:).
-- **Risk labels:** tweaks are tagged `medium` / `high` risk where relevant and shown with a
-  coloured strip. High-risk items (e.g. disabling SmartScreen) are called out again before applying.
-- **Log:** actions are written to `%USERPROFILE%\PCTweaker\pctweaker.log`.
+| Category | Count |
+|----------|-------|
+| Privacy | 33 |
+| Performance | 23 |
+| Interface | 28 |
+| Security | 15 |
+| Services | 12 |
+| Gaming | 11 |
+| Network | 10 |
+| Cleanup | 8 |
+| Power | 6 |
+| Updates | 5 |
+| Debloat | 4 |
+
+Run `python pc_tweaker.py --list` to print every tweak with its risk level.
+Filter to the spicy ones in-app with the **⚠ High risk** category.
+
+### Risk levels
+
+Tweaks are tagged and color-striped:
+
+- **(no tag)** — safe, reversible, everyday tweaks.
+- **medium** (amber) — changes real behavior; fine if you know what it does.
+- **high** (red) — powerful stuff that lowers security or needs a reboot, e.g.
+  *Disable Defender real-time protection*, *Disable Firewall*, *Disable UAC*,
+  *Disable Core Isolation*, *Disable CPU mitigations*, *Disable automatic updates*.
+  High-risk items are listed again in a confirmation box before anything runs.
+
+## Safety
+
+- **Admin elevation** on launch (UAC prompt). Many tweaks write to `HKLM`.
+- **Automatic backup:** before applying, every registry key that will change is
+  exported to `%USERPROFILE%\PCTweaker\backups\<timestamp>\`. Double-click a
+  `.reg` file to roll that key back. (Even tweaks done via commands are scanned
+  for registry paths and backed up.)
+- **Revert** restores Windows defaults for every reversible tweak. Items marked
+  **one-shot** (e.g. Flush DNS, SFC, Empty Recycle Bin) just run once.
+- **Restore point** button creates a Windows System Restore point (needs System
+  Protection enabled on C:).
 
 ## Notes
 
-- Some tweaks need a **reboot or sign-out** to take full effect (explorer/UI, services, HAGS).
-- A few tweaks are Windows-version specific (Win10 vs Win11) and simply do nothing on the other.
-- The "Cloudflare DNS" tweak assumes your adapter is named `Ethernet`; edit `tweaks.py` if yours differs.
-- This tool changes **your own PC's settings**. Review what each toggle does — the description is on every row.
+- Some tweaks need a **reboot/sign-out** to fully apply.
+- A few are Windows-version specific (Win10 vs Win11) and no-op on the other.
+- *Disable Defender real-time protection* may be blocked by **Tamper Protection** —
+  turn that off in Windows Security first if you really want it.
+- The *Cloudflare DNS* tweak assumes your adapter is named `Ethernet`; edit `tweaks.py`
+  (then re-run `build_hta.py`) if yours differs.
+- This changes **your own PC's settings** — read each tweak's description before toggling.
 
 ## Files
 
 | File | Purpose |
 |------|---------|
-| `pc_tweaker.py` | Main app: GUI, apply/revert engine, backups, elevation |
-| `tweaks.py` | All 120 tweak definitions (easy to edit/extend) |
-| `build.bat` | One-click PyInstaller build script |
+| `PC-Tweaker.hta` | **The app** — double-click to run (no install) |
+| `tweaks.py` | All 155 tweak definitions (single source of truth) |
+| `build_hta.py` | Regenerates `PC-Tweaker.hta` from `tweaks.py` |
+| `pc_tweaker.py` | Optional Python/tkinter version of the app |
+| `build.bat` | Optional: build `pc_tweaker.py` into a native `.exe` |

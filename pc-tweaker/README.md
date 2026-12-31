@@ -13,24 +13,37 @@ It asks for administrator rights automatically.
 
 This is the version with the amazing animated UI:
 
-- **Live animated background** with 7 effects you can switch on the fly:
+- **Live animated background** with **10 effects** you can switch on the fly:
   **Stars** (floating/twinkling), **Particles** (connected network), **Matrix** rain,
-  **Snow**, **Bubbles**, **Aurora**, or **None**.
-- **8 accent colors** — the whole UI recolors instantly.
+  **Snow**, **Bubbles**, **Aurora**, **Rain**, **Fireflies**, **Confetti**, or **None**.
+- **8 accent colors** + a **custom hex color** box — the whole UI recolors instantly.
 - **Speed / density sliders** and a **glow toggle**.
+- An **animated intro splash** on launch.
 - Your look is **saved automatically** to `%USERPROFILE%\PCTweaker\config.json`,
   so it's remembered next time.
+- **One-click profiles** (chips under the search bar): 🎮 Gaming, 🔒 Privacy,
+  🧹 Debloat, ⚡ Performance, ⭐ Safe essentials. A profile *selects* the relevant
+  tweaks so you can review them, then hit Apply.
 - Sidebar categories, instant search filter, custom toggle switches, risk badges,
   and a results screen.
 
 Click **⚙ Customize look** (bottom-left) to change any of it.
 
-## Option B — native `.exe`  (needs Python once, to build)
+## Option B — `.exe` with no install  (recommended if you want a real .exe)
 
-If you specifically want a compiled `.exe`, run **`build.bat`** on a PC with
-[Python](https://www.python.org/downloads/) installed (tick "Add to PATH").
-It produces `dist\PC-Tweaker.exe` via PyInstaller. This is the simpler tkinter
-UI (no animations). Most people should just use the `.hta`.
+Want a literal `PC-Tweaker.exe`? Double-click **`make-exe.bat`** on Windows. It uses
+**IExpress**, which ships inside Windows (`C:\Windows\System32\iexpress.exe`) — so
+again **no Python and nothing to download**. It wraps `PC-Tweaker.hta` into a
+single `PC-Tweaker.exe` with the full animated UI.
+
+> SmartScreen may warn the first time because the `.exe` is unsigned —
+> choose **More info → Run anyway**.
+
+## Option C — native tkinter `.exe`  (needs Python once, to build)
+
+If you'd rather have a PyInstaller-compiled binary, run **`build.bat`** on a PC with
+[Python](https://www.python.org/downloads/) installed. It produces
+`dist\PC-Tweaker.exe` — the simpler tkinter UI (no animations).
 
 ## The 155 tweaks
 
@@ -89,7 +102,8 @@ Tweaks are tagged and color-striped:
 | File | Purpose |
 |------|---------|
 | `PC-Tweaker.hta` | **The app** — double-click to run (no install) |
+| `make-exe.bat` | Wrap the `.hta` into `PC-Tweaker.exe` via built-in IExpress (no installs) |
 | `tweaks.py` | All 155 tweak definitions (single source of truth) |
 | `build_hta.py` | Regenerates `PC-Tweaker.hta` from `tweaks.py` |
 | `pc_tweaker.py` | Optional Python/tkinter version of the app |
-| `build.bat` | Optional: build `pc_tweaker.py` into a native `.exe` |
+| `build.bat` | Optional: build `pc_tweaker.py` into a native `.exe` (needs Python) |

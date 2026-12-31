@@ -161,10 +161,27 @@ input[type=range] { flex: 1; }
 body { scrollbar-base-color: #2a2d38; scrollbar-arrow-color: #8a90a0; scrollbar-face-color: #2a2d38;
     scrollbar-track-color: #15161c; scrollbar-highlight-color: #2a2d38; scrollbar-shadow-color: #15161c;
     scrollbar-3dlight-color: #2a2d38; scrollbar-darkshadow-color: #15161c; }
+
+/* profiles */
+.profiles { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px 8px 18px; }
+.chip { padding: 7px 14px; border-radius: 20px; cursor: pointer; font-size: 12px; font-weight: 600;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); color: #cfd3dd; }
+.chip:hover { background: rgba(255,255,255,0.14); color: #fff; }
+
+/* intro splash */
+.intro { position: fixed; z-index: 30; top: 0; left: 0; right: 0; bottom: 0; background: #0d0e12;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    animation: introfade 1.7s ease forwards; }
+.introttl { font-size: 48px; font-weight: 800; letter-spacing: 1px; color: #fff;
+    animation: intropop .9s cubic-bezier(.2,.8,.2,1); }
+.introsub { color: #8a90a0; margin-top: 10px; font-size: 14px; animation: intropop 1.15s ease; }
+@keyframes introfade { 0% { opacity: 1; } 65% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+@keyframes intropop { 0% { opacity: 0; transform: scale(.82); } 100% { opacity: 1; transform: scale(1); } }
 </style>
 </head>
 <body>
 <canvas id="bg"></canvas>
+<div class="intro" id="intro"><div class="introttl">PC&nbsp;Tweaker</div><div class="introsub">155 tweaks &middot; one click</div></div>
 <div class="app">
   <div class="sidebar">
     <div class="brand"><div class="t">PC Tweaker</div><div class="s" id="brandsub">155 tweaks</div></div>
@@ -178,6 +195,7 @@ body { scrollbar-base-color: #2a2d38; scrollbar-arrow-color: #8a90a0; scrollbar-
       <div class="btn" id="selall">Select all</div>
       <div class="btn" id="clearall">Clear</div>
     </div>
+    <div class="profiles" id="profiles"></div>
     <div class="list" id="list"></div>
     <div class="actionbar">
       <div class="btn acc" id="apply">Apply selected</div>
@@ -198,6 +216,9 @@ body { scrollbar-base-color: #2a2d38; scrollbar-arrow-color: #8a90a0; scrollbar-
     <div class="fxgrid" id="fxlist"></div>
     <div class="sect">Accent color</div>
     <div id="swlist"></div>
+    <div class="row" style="margin-top:10px"><label>Custom</label>
+      <input class="search" id="hex" style="flex:1" placeholder="#rrggbb" maxlength="7" />
+      <div class="btn" id="hexset">Set</div></div>
     <div class="sect">Motion</div>
     <div class="row"><label>Speed</label><input type="range" id="speed" min="0" max="30" value="10" /></div>
     <div class="row"><label>Density</label><input type="range" id="density" min="3" max="20" value="10" /></div>
@@ -236,9 +257,39 @@ function hexToRgba(h, a) {
 /* ---------- config / theme ---------- */
 var ACCENTS = ["#5865f2", "#00d1b2", "#ff4d6d", "#f5a623", "#8b5cf6", "#22c55e", "#e11d48", "#38bdf8"];
 var EFFECTS = [["stars", "\u2726 Stars"], ["network", "\u2b22 Particles"], ["matrix", "\u22ee Matrix"],
-    ["snow", "\u2744 Snow"], ["bubbles", "\u25cb Bubbles"], ["aurora", "\u2248 Aurora"], ["off", "\u25a2 None"]];
+    ["snow", "\u2744 Snow"], ["bubbles", "\u25cb Bubbles"], ["aurora", "\u2248 Aurora"],
+    ["rain", "\u2591 Rain"], ["fireflies", "\u2727 Fireflies"], ["confetti", "\u2766 Confetti"], ["off", "\u25a2 None"]];
 var FX = { mode: "stars", speed: 1.0, density: 1.0, glow: true, accent: "#5865f2" };
 var BG = "#0d0e12";
+var CONFETTI = ["#ff4d6d", "#f5a623", "#22c55e", "#38bdf8", "#8b5cf6", "#ffffff"];
+var PROFILES = [
+    ["\ud83c\udfae Gaming", ["Enable Game Mode", "Disable Game DVR (user)", "Disable Game DVR (policy)",
+        "Hardware-accelerated GPU scheduling", "Max system responsiveness", "Disable network throttling",
+        "Games task: GPU priority high", "Games task: CPU priority high", "Games task: scheduling High",
+        "Games task: SFIO priority High", "Disable mouse acceleration", "Activate High Performance plan",
+        "Disable CPU core parking", "Visual effects: performance", "Disable background apps"]],
+    ["\ud83d\udd12 Privacy", ["Disable telemetry", "Disable advertising ID", "Disable tailored experiences",
+        "Disable activity feed", "Don't publish user activities", "Don't upload user activities",
+        "Disable location sensor", "Disable Cortana", "Disable Bing in Start search", "Disable feedback requests",
+        "Disable Start suggestions", "Disable Settings suggestions", "Disable consumer features",
+        "Disable Windows Spotlight features", "Disable app-launch tracking", "Disable typing personalisation",
+        "Disable Edge telemetry", "Disable online speech recognition", "Disable tips notifications",
+        "Disable silent app installs", "Disable DiagTrack telemetry service"]],
+    ["\ud83e\uddf9 Debloat", ["Uninstall OneDrive", "Disable consumer features", "Disable Widgets (Win11)",
+        "Disable News & Interests (Win10)", "Disable Teams/Chat icon (Win11)", "Disable Store app auto-updates",
+        "Disable silent app installs", "Disable pre-installed apps", "Disable OEM pre-installed apps",
+        "Clear temp files", "Clear Windows temp", "Empty Recycle Bin", "Disable Xbox services",
+        "Disable Retail Demo service", "Clear Prefetch folder"]],
+    ["\u26a1 Performance", ["Visual effects: performance", "Zero menu show delay",
+        "Disable minimise/maximise animation", "Remove startup app delay", "Disable transparency",
+        "Disable taskbar animations", "Prioritise foreground programs", "Disable background apps",
+        "Disable SysMain (Superfetch)", "Activate High Performance plan", "Disable hibernation",
+        "Disable Fast Startup", "Disable CPU core parking"]],
+    ["\u2b50 Safe essentials", ["Show file extensions", "Show hidden files", "Open Explorer to This PC",
+        "Disable telemetry", "Disable advertising ID", "Disable Start suggestions", "Disable consumer features",
+        "Zero menu show delay", "Remove startup app delay", "Dark mode (apps)", "Dark mode (system)",
+        "Disable Update delivery (P2P)"]]
+];
 
 function cfgPath() {
     try {
@@ -283,6 +334,8 @@ function applyAccent() {
         ".toggle.on{background:" + a + ";}" +
         ".sw.sel{border-color:#fff;box-shadow:0 0 0 3px " + hexToRgba(a, 0.5) + ";}" +
         ".fx.sel{border-color:" + a + ";background:" + hexToRgba(a, 0.18) + ";}" +
+        ".chip:hover{border-color:" + a + ";}" +
+        ".introttl{text-shadow:0 0 34px " + hexToRgba(a, 0.7) + ";}" +
         ".brand .t{text-shadow:0 0 18px " + hexToRgba(a, 0.6) + ";}";
 }
 
@@ -319,6 +372,21 @@ function rebuild() {
     } else if (FX.mode === "aurora") {
         for (i = 0; i < 5; i++) parts.push({ x: Math.random() * W, y: Math.random() * H,
             r: Math.random() * 220 + 160, a: Math.random() * 6.28, s: Math.random() * 0.01 + 0.004 });
+    } else if (FX.mode === "rain") {
+        n = clamp(Math.round(W * H / 7000 * dens), 30, 520);
+        for (i = 0; i < n; i++) parts.push({ x: Math.random() * W, y: Math.random() * H,
+            len: Math.random() * 12 + 8, vy: Math.random() * 6 + 7 });
+    } else if (FX.mode === "fireflies") {
+        n = clamp(Math.round(W * H / 16000 * dens), 12, 170);
+        for (i = 0; i < n; i++) parts.push({ x: Math.random() * W, y: Math.random() * H,
+            vx: (Math.random() - 0.5) * 0.4, vy: (Math.random() - 0.5) * 0.4,
+            ph: Math.random() * 6.28, r: Math.random() * 2 + 1.5 });
+    } else if (FX.mode === "confetti") {
+        n = clamp(Math.round(W * H / 14000 * dens), 20, 280);
+        for (i = 0; i < n; i++) parts.push({ x: Math.random() * W, y: Math.random() * H,
+            w: Math.random() * 6 + 4, h: Math.random() * 10 + 5, vy: Math.random() * 1.5 + 1,
+            rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.2, ph: Math.random() * 6.28,
+            col: CONFETTI[Math.floor(Math.random() * CONFETTI.length)] });
     }
 }
 function frame() {
@@ -376,6 +444,26 @@ function frame() {
                 g.addColorStop(0, hexToRgba(FX.accent, 0.22)); g.addColorStop(1, hexToRgba(FX.accent, 0));
                 cx.fillStyle = g; cx.beginPath(); cx.arc(p.x, p.y, p.r, 0, 6.2832); cx.fill(); }
             try { cx.globalCompositeOperation = "source-over"; } catch (e) {}
+        } else if (FX.mode === "rain") {
+            cx.strokeStyle = hexToRgba(FX.accent, 0.5); cx.lineWidth = 1.2;
+            for (i = 0; i < parts.length; i++) { p = parts[i]; cx.beginPath();
+                cx.moveTo(p.x, p.y); cx.lineTo(p.x, p.y + p.len); cx.stroke();
+                p.y += p.vy * sp; if (p.y > H) { p.y = -p.len; p.x = Math.random() * W; } }
+        } else if (FX.mode === "fireflies") {
+            for (i = 0; i < parts.length; i++) { p = parts[i]; p.ph += 0.04 * sp;
+                p.x += p.vx * sp; p.y += p.vy * sp;
+                if (p.x < 0) p.x = W; if (p.x > W) p.x = 0; if (p.y < 0) p.y = H; if (p.y > H) p.y = 0;
+                var fa = 0.3 + 0.7 * Math.abs(Math.sin(p.ph));
+                cx.globalAlpha = fa * 0.3; cx.fillStyle = FX.accent;
+                cx.beginPath(); cx.arc(p.x, p.y, p.r * 3, 0, 6.2832); cx.fill();
+                cx.globalAlpha = fa; cx.beginPath(); cx.arc(p.x, p.y, p.r, 0, 6.2832); cx.fill(); }
+            cx.globalAlpha = 1;
+        } else if (FX.mode === "confetti") {
+            for (i = 0; i < parts.length; i++) { p = parts[i]; p.y += p.vy * sp; p.ph += 0.03 * sp;
+                p.x += Math.sin(p.ph) * 0.6; p.rot += p.vr * sp;
+                if (p.y > H + 12) { p.y = -12; p.x = Math.random() * W; }
+                cx.save(); cx.translate(p.x, p.y); cx.rotate(p.rot); cx.fillStyle = p.col;
+                cx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); cx.restore(); }
         }
     }
     raf(frame);
@@ -511,7 +599,10 @@ function init() {
     window.onresize = resize;
 
     $("brandsub").innerHTML = TWEAKS.length + " tweaks";
-    renderCats(); renderList();
+    renderCats(); renderList(); renderProfiles();
+
+    // dismiss intro splash
+    window.setTimeout(function () { var el = $("intro"); if (el && el.parentNode) el.parentNode.removeChild(el); }, 1750);
 
     // category clicks (delegate)
     $("cats").onclick = function () {
@@ -555,6 +646,24 @@ function init() {
 }
 
 function selected() { var o = [], i; for (i = 0; i < TWEAKS.length; i++) if (sel[i]) o.push(TWEAKS[i]); return o; }
+
+function renderProfiles() {
+    var h = "", i;
+    for (i = 0; i < PROFILES.length; i++) h += '<div class="chip" data-p="' + i + '">' + PROFILES[i][0] + '</div>';
+    $("profiles").innerHTML = h;
+    $("profiles").onclick = function () {
+        var s = window.event.srcElement; while (s && !s.getAttribute("data-p")) s = s.parentElement;
+        if (s) applyProfile(PROFILES[parseInt(s.getAttribute("data-p"), 10)]);
+    };
+}
+function applyProfile(prof) {
+    var names = prof[1], i, c = 0;
+    for (i = 0; i < sel.length; i++) sel[i] = false;
+    for (i = 0; i < TWEAKS.length; i++) if (indexOf(names, TWEAKS[i].name) >= 0) { sel[i] = true; c++; }
+    curCat = "All"; query = ""; $("search").value = "";
+    renderCats(); renderList();
+    toast("Selected " + c + " tweaks for " + prof[0] + " - review, then click Apply.");
+}
 
 function runSelected(dir) {
     var list = selected();
@@ -605,6 +714,12 @@ function buildFxPanel() {
     $("density").onchange = function () { FX.density = this.value / 10; rebuild(); saveCfg(); };
     var g = $("glow"); g.className = "toggle" + (FX.glow ? " on" : "");
     g.onclick = function () { FX.glow = !FX.glow; g.className = "toggle" + (FX.glow ? " on" : ""); saveCfg(); };
+    var hx = $("hexset");
+    if (hx) hx.onclick = function () {
+        var v = $("hex").value; if (v.charAt(0) !== "#") v = "#" + v;
+        if (/^#[0-9a-fA-F]{6}$/.test(v)) { FX.accent = v; applyAccent(); buildFxPanel(); saveCfg(); toast("Accent set to " + v); }
+        else toast("Enter a hex color like #ff8800");
+    };
 }
 
 /* ---------- toast ---------- */

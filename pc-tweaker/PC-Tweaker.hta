@@ -106,6 +106,12 @@ input[type=range] { flex: 1; }
 .res { font-family: Consolas, monospace; font-size: 12px; white-space: pre-wrap; word-wrap: break-word;
     background: rgba(0,0,0,0.3); border-radius: 10px; padding: 12px; max-height: 320px; overflow-y: auto; }
 .res .ok { color: #3ddc84; } .res .fail { color: #ff6b84; }
+.rgrp { margin-bottom: 14px; border-radius: 10px; padding: 10px 12px; }
+.rgrp.ok { background: rgba(59,220,132,0.08); border: 1px solid rgba(59,220,132,0.25); }
+.rgrp.fail { background: rgba(255,107,132,0.09); border: 1px solid rgba(255,107,132,0.3); }
+.rgrp .rh { font-weight: 700; font-size: 13px; margin-bottom: 7px; }
+.rgrp.ok .rh { color: #3ddc84; } .rgrp.fail .rh { color: #ff6b84; }
+.res .note { color: #8a90a0; }
 
 /* toast */
 #toast { position: fixed; z-index: 20; right: 18px; bottom: 18px; }
@@ -631,16 +637,24 @@ function runSelected(dir) {
 
     toast(verb + "ing " + list.length + " tweak(s)...");
     window.setTimeout(function () {
-        var folder = doBackup(list), results = [], okc = 0, r;
+        var folder = doBackup(list), oks = [], fails = [], okc = 0, r, line;
         for (i = 0; i < list.length; i++) {
-            r = applyTweak(list[i], dir); if (r.ok) okc++;
-            results.push('<span class="' + (r.ok ? "ok" : "fail") + '">[' + (r.ok ? "OK  " : "FAIL") + ']</span> ' +
-                esc(list[i].name) + (r.note ? "  (" + r.note + ")" : ""));
+            r = applyTweak(list[i], dir);
+            line = "\u2022 " + esc(list[i].name) + (r.note ? ' <span class="note">(' + esc(r.note) + ')</span>' : "");
+            if (r.ok) { okc++; oks.push(line); } else { fails.push(line); }
         }
-        $("restitle").innerHTML = verb + ": " + okc + " / " + list.length + " succeeded";
+        $("restitle").innerHTML = verb + ": " + okc + " of " + list.length + " succeeded" +
+            (fails.length ? ", <span class=\"fail\">" + fails.length + " failed</span>" : "");
         $("ressub").innerHTML = (folder ? "Backup: " + esc(folder) : "No registry backup needed") +
             " &middot; a reboot/sign-out may be needed for some tweaks.";
-        $("resbody").innerHTML = results.join("<br>");
+        var body = "";
+        if (fails.length) body += '<div class="rgrp fail"><div class="rh">\u2717 Failed (' + fails.length + ')</div>' +
+            fails.join("<br>") + '<div class="note" style="margin-top:8px">Failures are usually because you are ' +
+            'not running as administrator, or the setting does not exist on your Windows version.</div></div>';
+        if (oks.length) body += '<div class="rgrp ok"><div class="rh">\u2713 Applied (' + oks.length + ')</div>' +
+            oks.join("<br>") + '</div>';
+        if (!body) body = "Nothing ran.";
+        $("resbody").innerHTML = body;
         $("resov").className = "overlay show";
     }, 60);
 }

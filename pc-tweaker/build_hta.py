@@ -770,7 +770,7 @@ function init() {
     onClick($("restore"), function () {
         toast("Creating restore point...");
         window.setTimeout(function () {
-            var rc = runOne('powershell -NoProfile -ExecutionPolicy Bypass -Command "Enable-ComputerRestore -Drive \'C:\\\'; Checkpoint-Computer -Description \'PC Tweaker\' -RestorePointType MODIFY_SETTINGS"', true);
+            var rc = runOne('powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "Enable-ComputerRestore -Drive \'C:\\\'; Checkpoint-Computer -Description \'PC Tweaker\' -RestorePointType MODIFY_SETTINGS"', true);
             toast(rc === 0 ? "Restore point created." : "Failed - System Protection may be off for C:.");
         }, 60);
     });
@@ -937,7 +937,7 @@ function detectFg() {
         '(Get-Process -Id $p).ProcessName + ".exe"\r\n';
     try { var f = fso().CreateTextFile(ps, true); f.Write(s); f.Close(); } catch (e) { toast("Cannot write helper."); return; }
     delFile(out);
-    runBench('powershell -NoProfile -ExecutionPolicy Bypass -File "' + ps + '" > "' + out + '"', false);
+    runBench('powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + ps + '" > "' + out + '"', false);
     toast("Switch to your game now - detecting in 4s...");
     window.setTimeout(function () {
         try { var f = fso().OpenTextFile(out, 1), t = f.ReadAll(); f.Close();

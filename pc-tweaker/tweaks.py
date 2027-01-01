@@ -249,9 +249,9 @@ TWEAKS = [
     reg("Security", "Disable SmartScreen (Explorer)", "Turns off SmartScreen app/file checks. Reduces protection.",
         HKLM, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "EnableSmartScreen", DWORD, 0, 1, risk="high"),
     action("Security", "Enable Controlled Folder Access", "Ransomware protection via Defender (can block some apps).",
-        ['powershell -NoProfile -Command "Set-MpPreference -EnableControlledFolderAccess Enabled"'], risk="medium"),
+        ['powershell -NoProfile -WindowStyle Hidden -Command "Set-MpPreference -EnableControlledFolderAccess Enabled"'], risk="medium"),
     action("Security", "Disable SMBv1", "Removes the legacy, insecure SMBv1 protocol.",
-        ['powershell -NoProfile -Command "Disable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol -NoRestart"'], risk="medium"),
+        ['powershell -NoProfile -WindowStyle Hidden -Command "Disable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol -NoRestart"'], risk="medium"),
 
     # ----------------------------------------------------------------- NETWORK
     reg("Network", "Disable Update delivery (P2P)", "Stops sharing Windows updates to other PCs.",
@@ -298,7 +298,7 @@ TWEAKS = [
     action("Cleanup", "Clear Windows temp", "Deletes files in C:\\Windows\\Temp.",
         ['cmd /c del /q /f /s "C:\\Windows\\Temp\\*" 2>nul']),
     action("Cleanup", "Empty Recycle Bin", "Empties the Recycle Bin for all drives.",
-        ['powershell -NoProfile -Command "Clear-RecycleBin -Force -ErrorAction SilentlyContinue"']),
+        ['powershell -NoProfile -WindowStyle Hidden -Command "Clear-RecycleBin -Force -ErrorAction SilentlyContinue"']),
     action("Cleanup", "Clear Windows Update cache", "Stops update services and clears the download cache.",
         ['net stop wuauserv', 'net stop bits',
          'cmd /c rd /s /q "%WINDIR%\\SoftwareDistribution\\Download" 2>nul',
@@ -408,7 +408,7 @@ TWEAKS = [
     action("Debloat", "Clear Prefetch folder", "Empties C:\\Windows\\Prefetch.",
         [r'cmd /c del /q /f /s "%WINDIR%\Prefetch\*" 2>nul']),
     action("Debloat", "Clear all event logs", "Wipes every Windows event log.",
-        ['powershell -NoProfile -Command "Get-WinEvent -ListLog * -ErrorAction SilentlyContinue | '
+        ['powershell -NoProfile -WindowStyle Hidden -Command "Get-WinEvent -ListLog * -ErrorAction SilentlyContinue | '
          'ForEach-Object { wevtutil cl \\"$($_.LogName)\\" 2>$null }"'], risk="medium"),
     action("Debloat", "Remove Windows.old", "Deletes the old-Windows backup folder to reclaim space.",
         [r'cmd /c rd /s /q "%SystemDrive%\Windows.old" 2>nul'], risk="medium"),

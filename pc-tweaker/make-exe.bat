@@ -47,10 +47,12 @@ echo Generating IExpress config...
 >> "%SED%" echo AdminQuietInstCmd=
 >> "%SED%" echo UserQuietInstCmd=
 >> "%SED%" echo FILE0="PC-Tweaker.hta"
+if exist "%DIR%pc-tweaker.ico" >> "%SED%" echo FILE1="pc-tweaker.ico"
 >> "%SED%" echo [SourceFiles]
 >> "%SED%" echo SourceFiles0=%DIR%
 >> "%SED%" echo [SourceFiles0]
 >> "%SED%" echo %%FILE0%%=
+if exist "%DIR%pc-tweaker.ico" >> "%SED%" echo %%FILE1%%=
 
 echo Building PC-Tweaker.exe ...
 iexpress /N /Q "%SED%"

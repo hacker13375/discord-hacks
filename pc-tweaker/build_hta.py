@@ -54,7 +54,7 @@ TEMPLATE = r'''<!DOCTYPE html>
     border="thin"
     borderstyle="normal"
     caption="yes"
-    icon=""
+    icon="pc-tweaker.ico"
     maximizebutton="yes"
     minimizebutton="yes"
     scroll="no"
@@ -192,9 +192,13 @@ body { background: radial-gradient(1200px 700px at 70% -10%, #15213a 0%, #0d0e12
 
 .sidebar { background: linear-gradient(180deg, rgba(20,22,31,0.92), rgba(14,15,22,0.88));
     box-shadow: 1px 0 0 rgba(255,255,255,0.04), 8px 0 30px rgba(0,0,0,0.35); }
-.brand { padding-top: 20px; }
+.brand { padding-top: 20px; display: flex; align-items: center; }
+.logo { margin-right: 11px; flex: 0 0 auto; }
+.logo svg { display: block; border-radius: 12px; box-shadow: 0 6px 16px rgba(0,0,0,0.45); }
 .brand .t { font-size: 21px; background-image: linear-gradient(90deg, #fff, #cfd6ff);
     -ms-background-clip: text; }
+.intrologo { display: block; margin-bottom: 18px; animation: intropop .9s cubic-bezier(.2,.8,.2,1); }
+.intrologo svg { border-radius: 19px; box-shadow: 0 16px 48px rgba(0,0,0,0.5); }
 .cat { transition: background .14s, color .14s, border-color .14s, padding-left .12s; }
 .cat:hover { padding-left: 15px; }
 .cat.active { background: linear-gradient(90deg, rgba(255,255,255,0.1), rgba(255,255,255,0.02)); }
@@ -277,10 +281,27 @@ input[type=range]::-ms-thumb { width: 16px; height: 16px; border-radius: 50%; ba
 <body>
 <canvas id="bg"></canvas>
 <div id="dim"></div>
-<div class="intro" id="intro"><div class="introttl">PC&nbsp;Tweaker</div><div class="introsub">155 tweaks &middot; one click</div></div>
+<div class="intro" id="intro">
+  <span class="intrologo"><svg viewBox="0 0 48 48" width="84" height="84">
+    <rect id="logobg2" x="3" y="3" width="42" height="42" rx="12" fill="#5865f2" />
+    <rect x="3" y="3" width="42" height="21" rx="12" fill="#ffffff" fill-opacity="0.12" />
+    <g stroke="#fff" stroke-width="3.2" stroke-linecap="round">
+      <line x1="13" y1="17" x2="35" y2="17" /><line x1="13" y1="24" x2="35" y2="24" /><line x1="13" y1="31" x2="35" y2="31" /></g>
+    <g fill="#fff"><circle cx="29" cy="17" r="4" /><circle cx="18" cy="24" r="4" /><circle cx="32" cy="31" r="4" /></g>
+  </svg></span>
+  <div class="introttl">PC&nbsp;Tweaker</div><div class="introsub">155 tweaks &middot; one click</div></div>
 <div class="app">
   <div class="sidebar">
-    <div class="brand"><div class="t">PC Tweaker</div><div class="s" id="brandsub">155 tweaks</div></div>
+    <div class="brand">
+      <span class="logo"><svg viewBox="0 0 48 48" width="36" height="36">
+        <rect id="logobg1" x="3" y="3" width="42" height="42" rx="12" fill="#5865f2" />
+        <rect x="3" y="3" width="42" height="21" rx="12" fill="#ffffff" fill-opacity="0.12" />
+        <g stroke="#fff" stroke-width="3.2" stroke-linecap="round">
+          <line x1="13" y1="17" x2="35" y2="17" /><line x1="13" y1="24" x2="35" y2="24" /><line x1="13" y1="31" x2="35" y2="31" /></g>
+        <g fill="#fff"><circle cx="29" cy="17" r="4" /><circle cx="18" cy="24" r="4" /><circle cx="32" cy="31" r="4" /></g>
+      </svg></span>
+      <div class="btext"><div class="t">PC Tweaker</div><div class="s" id="brandsub">155 tweaks</div></div>
+    </div>
     <div class="cats" id="cats"></div>
     <div class="fxbtn" id="openbench" style="margin-bottom:0">&#128202; Benchmark FPS</div>
     <div class="fxbtn" id="openfx">&#9881; Customize look</div>
@@ -479,6 +500,8 @@ function applyAccent() {
         ".glowbar{background:linear-gradient(90deg,transparent," + a + ",transparent);background-size:200% 100%;}" +
         ".filla{background:" + a + ";}" +
         ".brand .t{text-shadow:0 0 18px " + hexToRgba(a, 0.6) + ";}";
+    var lb; lb = document.getElementById("logobg1"); if (lb) lb.setAttribute("fill", a);
+    lb = document.getElementById("logobg2"); if (lb) lb.setAttribute("fill", a);
 }
 function applyDim() { try { $("dim").style.opacity = "" + FX.dim; } catch (e) {} }
 

@@ -133,6 +133,8 @@ Tweaks are tagged and color-striped:
 | `PC-Tweaker.hta` | **The app** — double-click to run (no install) |
 | `make-exe.bat` | Wrap the `.hta` into `PC-Tweaker.exe` via built-in IExpress (no installs) |
 | `get-presentmon.bat` | Download PresentMon so the FPS Benchmark works |
+| `pc-tweaker.ico` / `.png` | App logo / window icon (keep the `.ico` next to the `.hta`) |
+| `gen_icon.py` | Regenerates the logo (needs Pillow) |
 | `tweaks.py` | All 155 tweak definitions (single source of truth) |
 | `build_hta.py` | Regenerates `PC-Tweaker.hta` from `tweaks.py` |
 | `pc_tweaker.py` | Optional Python/tkinter version of the app |

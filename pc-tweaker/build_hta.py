@@ -259,6 +259,11 @@ input[type=range]::-ms-thumb { width: 16px; height: 16px; border-radius: 50%; ba
     background: linear-gradient(90deg, transparent, #5865f2, transparent); background-size: 200% 100%;
     animation: glowslide 6s linear infinite; }
 @keyframes glowslide { 0% { background-position: 0% 0; } 100% { background-position: 200% 0; } }
+.btab { width: 100%; border-collapse: collapse; font-family: "Segoe UI", sans-serif; font-size: 13px; }
+.btab th, .btab td { text-align: left; padding: 8px 8px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+.btab th { color: #8a90a0; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
+.btab td:first-child { color: #b9bfcc; }
+.btab td { font-weight: 600; }
 </style>
 </head>
 <body>
@@ -269,6 +274,7 @@ input[type=range]::-ms-thumb { width: 16px; height: 16px; border-radius: 50%; ba
   <div class="sidebar">
     <div class="brand"><div class="t">PC Tweaker</div><div class="s" id="brandsub">155 tweaks</div></div>
     <div class="cats" id="cats"></div>
+    <div class="fxbtn" id="openbench" style="margin-bottom:0">&#128202; Benchmark FPS</div>
     <div class="fxbtn" id="openfx">&#9881; Customize look</div>
   </div>
   <div class="main">
@@ -312,6 +318,30 @@ input[type=range]::-ms-thumb { width: 16px; height: 16px; border-radius: 50%; ba
     <div class="row"><label>Perf mode</label><div class="toggle" id="perf"><div class="k"></div></div>
       <span class="note" style="font-size:11px">fewer particles, caps at ~30fps</span></div>
     <div class="btn acc closebtn" id="closefx">Done</div>
+  </div>
+</div>
+
+<!-- Benchmark overlay -->
+<div class="overlay" id="benchov">
+  <div class="panel">
+    <h2>FPS Benchmark</h2>
+    <div class="sub">Measures <b>real</b> in-game FPS before vs after your tweaks, using PresentMon.</div>
+    <div class="note" id="pmstatus"></div>
+    <div class="sect">Your game</div>
+    <div class="row"><label>Process</label>
+      <input class="search" id="bproc" style="flex:1" placeholder="e.g. cs2.exe" />
+      <div class="btn" id="bdetect">Detect (4s)</div></div>
+    <div class="row"><label>Seconds</label><input class="search" id="bdur" style="width:80px" value="20" /></div>
+    <div class="row">
+      <div class="btn acc" id="bcapbefore">Capture BEFORE</div>
+      <div class="btn" id="bcapafter">Capture AFTER</div>
+      <div class="btn" id="bclear">Reset</div>
+    </div>
+    <div class="sect">Results</div>
+    <div id="benchres" class="res"></div>
+    <div class="note" style="margin-top:8px">Tip: run as admin, start your game, click Detect then Alt-Tab to the game,
+      then Capture while actually playing so frames are rendered.</div>
+    <div class="btn acc closebtn" id="closebench">Close</div>
   </div>
 </div>
 
@@ -754,6 +784,15 @@ function init() {
     onClick($("openfx"), function () { $("fxov").className = "overlay show"; });
     onClick($("closefx"), function () { $("fxov").className = "overlay"; saveCfg(); });
     onClick($("closeres"), function () { $("resov").className = "overlay"; });
+    // benchmark
+    benchStatus(); renderBench();
+    onClick($("openbench"), function () { benchStatus(); renderBench(); $("benchov").className = "overlay show"; });
+    onClick($("closebench"), function () { $("benchov").className = "overlay"; });
+    onClick($("bdetect"), detectFg);
+    onClick($("bcapbefore"), function () { capture("before"); });
+    onClick($("bcapafter"), function () { capture("after"); });
+    onClick($("bclear"), function () { BENCH.before = null; BENCH.after = null; renderBench(); });
+    $("benchov").onclick = function () { if (window.event.srcElement === $("benchov")) $("benchov").className = "overlay"; };
     onClick($("copyres"), function () {
         try { window.clipboardData.setData("Text", lastResText); toast("Results copied to clipboard."); }
         catch (e) { toast("Copy not available."); }
@@ -767,6 +806,7 @@ function init() {
         if (window.event.keyCode === 27) {
             if ($("fxov").className.indexOf("show") >= 0) { $("fxov").className = "overlay"; saveCfg(); }
             if ($("resov").className.indexOf("show") >= 0) $("resov").className = "overlay";
+            if ($("benchov").className.indexOf("show") >= 0) $("benchov").className = "overlay";
         }
     };
 
@@ -866,6 +906,102 @@ function buildFxPanel() {
         if (/^#[0-9a-fA-F]{6}$/.test(v)) { FX.accent = v; applyAccent(); buildFxPanel(); saveCfg(); toast("Accent set to " + v); }
         else toast("Enter a hex color like #ff8800");
     };
+}
+
+/* ---------- FPS benchmark via PresentMon ---------- */
+var BENCH = { before: null, after: null };
+function fso() { return new ActiveXObject("Scripting.FileSystemObject"); }
+function htaDir() { var p = htaPath(); return p.replace(/[^\\]*$/, ""); }
+function pmPath() { return htaDir() + "PresentMon.exe"; }
+function benchDir() {
+    var d = sh().ExpandEnvironmentStrings("%USERPROFILE%") + "\\PCTweaker\\bench";
+    runOne('if not exist "' + d + '" mkdir "' + d + '"', true); return d;
+}
+function pmExists() { try { return fso().FileExists(pmPath()); } catch (e) { return false; } }
+function delFile(p) { try { if (fso().FileExists(p)) fso().DeleteFile(p); } catch (e) {} }
+function runBench(cmd, wait) { try { return sh().Run('cmd /c "' + cmd + '"', 0, wait); } catch (e) { return -1; } }
+
+function benchStatus() {
+    var el = $("pmstatus"); if (!el) return;
+    if (pmExists()) el.innerHTML = '<span class="ok">\u2713 PresentMon.exe found - ready.</span>';
+    else el.innerHTML = '<span class="fail">\u2717 PresentMon.exe not found in this app\'s folder.</span> ' +
+        "Download the x64 build of PresentMon 1.x from github.com/GameTechDev/PresentMon/releases, " +
+        "rename it to PresentMon.exe beside this app (or run get-presentmon.bat). Admin + a running game required.";
+}
+function detectFg() {
+    var d = benchDir(), ps = d + "\\fg.ps1", out = d + "\\fg.txt";
+    var s = 'Start-Sleep -Seconds 4\r\nAdd-Type @"\r\nusing System;\r\nusing System.Runtime.InteropServices;\r\n' +
+        'public class FG { [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();\r\n' +
+        '[DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr h, out int p); }\r\n"@\r\n' +
+        '$h=[FG]::GetForegroundWindow(); $p=0; [void][FG]::GetWindowThreadProcessId($h,[ref]$p)\r\n' +
+        '(Get-Process -Id $p).ProcessName + ".exe"\r\n';
+    try { var f = fso().CreateTextFile(ps, true); f.Write(s); f.Close(); } catch (e) { toast("Cannot write helper."); return; }
+    delFile(out);
+    runBench('powershell -NoProfile -ExecutionPolicy Bypass -File "' + ps + '" > "' + out + '"', false);
+    toast("Switch to your game now - detecting in 4s...");
+    window.setTimeout(function () {
+        try { var f = fso().OpenTextFile(out, 1), t = f.ReadAll(); f.Close();
+            t = t.replace(/[\r\n\s]/g, ""); if (t) { $("bproc").value = t; toast("Detected: " + t); }
+            else toast("Could not detect a foreground app."); } catch (e) { toast("Detection failed."); }
+    }, 4800);
+}
+function parseCsv(path) {
+    try {
+        var f = fso().OpenTextFile(path, 1), txt = f.ReadAll(); f.Close();
+        var lines = txt.split(/\r?\n/); if (lines.length < 2) return null;
+        var hdr = lines[0].split(","), col = -1, i;
+        for (i = 0; i < hdr.length; i++)
+            if (hdr[i].toLowerCase().replace(/[^a-z]/g, "").indexOf("betweenpresents") >= 0) col = i;
+        if (col < 0) return null;
+        var ft = [];
+        for (i = 1; i < lines.length; i++) {
+            if (!lines[i]) continue; var c = lines[i].split(","); if (c.length <= col) continue;
+            var v = parseFloat(c[col]); if (v > 0) ft.push(v);
+        }
+        if (ft.length < 10) return null;
+        ft.sort(function (a, b) { return a - b; });
+        var sum = 0; for (i = 0; i < ft.length; i++) sum += ft[i];
+        var mean = sum / ft.length, pc = function (q) { return ft[Math.floor(q * (ft.length - 1))]; };
+        return { avg: 1000 / mean, low1: 1000 / pc(0.99), low01: 1000 / pc(0.999),
+            min: 1000 / ft[ft.length - 1], max: 1000 / ft[0], frames: ft.length };
+    } catch (e) { return null; }
+}
+function capture(which) {
+    if (!pmExists()) { benchStatus(); toast("PresentMon.exe not found - see the note."); return; }
+    if (!isAdmin()) { toast("Restart as admin first (PresentMon needs it)."); return; }
+    var name = $("bproc").value; if (!name) { toast("Enter your game's process name, e.g. cs2.exe"); return; }
+    var dur = parseInt($("bdur").value, 10) || 20; if (dur < 3) dur = 3; if (dur > 120) dur = 120;
+    var csv = benchDir() + "\\" + which + ".csv"; delFile(csv);
+    runBench('"' + pmPath() + '" -process_name ' + name + ' -timed ' + dur +
+        ' -output_file "' + csv + '" -terminate_after_timed -stop_existing_session -no_top', false);
+    toast("Capturing " + which.toUpperCase() + " for " + dur + "s - play your game now!");
+    $("benchres").innerHTML = '<span class="note">Capturing ' + which + "... play for " + dur + "s.</span>";
+    window.setTimeout(function () {
+        var st = parseCsv(csv);
+        if (!st) { $("benchres").innerHTML = '<span class="fail">No frames captured for "' + esc(name) +
+            '". Check the game was running & rendering, the name is exact, and you are admin.</span>'; return; }
+        BENCH[which] = st; renderBench();
+    }, (dur + 4) * 1000);
+}
+function fmt(n) { return (Math.round(n * 10) / 10).toFixed(1); }
+function delta(a, b) {
+    if (a == null || b == null) return "";
+    var d = b - a, p = a ? (d / a * 100) : 0, cls = d >= 0 ? "ok" : "fail", s = d >= 0 ? "+" : "";
+    return '<span class="' + cls + '">' + s + fmt(d) + " (" + s + fmt(p) + "%)</span>";
+}
+function renderBench() {
+    var b = BENCH.before, a = BENCH.after;
+    var row = function (lbl, key) {
+        return "<tr><td>" + lbl + "</td><td>" + (b ? fmt(b[key]) : "-") + "</td><td>" +
+            (a ? fmt(a[key]) : "-") + "</td><td>" + (b && a ? delta(b[key], a[key]) : "-") + "</td></tr>";
+    };
+    var h = '<table class="btab"><tr><th>Metric</th><th>Before</th><th>After</th><th>Change</th></tr>' +
+        row("Average FPS", "avg") + row("1% low FPS", "low1") + row("0.1% low FPS", "low01") +
+        row("Min FPS", "min") + row("Max FPS", "max") + "</table>";
+    if (b) h += '<div class="note" style="margin-top:8px">Before: ' + b.frames + " frames captured.</div>";
+    if (a) h += '<div class="note">After: ' + a.frames + " frames captured.</div>";
+    if (!b && !a) h = '<span class="note">No captures yet. Enter your game, then Capture BEFORE.</span>';
+    $("benchres").innerHTML = h;
 }
 
 /* ---------- toast ---------- */

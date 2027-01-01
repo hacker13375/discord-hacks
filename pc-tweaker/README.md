@@ -64,6 +64,32 @@ If you'd rather have a PyInstaller-compiled binary, run **`build.bat`** on a PC 
 Run `python pc_tweaker.py --list` to print every tweak with its risk level.
 Filter to the spicy ones in-app with the **⚠ High risk** category.
 
+## FPS Benchmark (before vs after)
+
+The app can measure **real in-game FPS** before and after your tweaks and show the
+difference. It does this by driving **PresentMon** (Intel/Microsoft's free,
+open-source frame-capture tool) — the app itself can't read a game's frames, no
+script can, so it uses the same ETW-based method that real overlays use.
+
+**One-time setup:** put `PresentMon.exe` next to `PC-Tweaker.hta`. Either:
+- double-click **`get-presentmon.bat`** (downloads the latest PresentMon 1.x x64 and renames it), or
+- grab it manually from <https://github.com/GameTechDev/PresentMon/releases> (the **1.x x64** build), rename to `PresentMon.exe`.
+
+**How to use:**
+1. Run the app **as admin** and start your game.
+2. Click **📊 Benchmark FPS**. Type your game's process (e.g. `cs2.exe`) or click
+   **Detect (4s)** and Alt-Tab to the game.
+3. Click **Capture BEFORE** and play for the capture window (default 20s).
+4. Apply your tweaks, reboot if needed, relaunch the game.
+5. Click **Capture AFTER**.
+
+You get a side-by-side table: **Average / 1% low / 0.1% low / Min / Max FPS**, with the
+change and percentage for each. (1% and 0.1% lows are the stutter metrics that matter
+most for "smoothness".)
+
+> Requires admin (PresentMon uses ETW), and the game must actually be rendering
+> frames during the capture window.
+
 ### Risk levels
 
 Tweaks are tagged and color-striped:
@@ -103,6 +129,7 @@ Tweaks are tagged and color-striped:
 |------|---------|
 | `PC-Tweaker.hta` | **The app** — double-click to run (no install) |
 | `make-exe.bat` | Wrap the `.hta` into `PC-Tweaker.exe` via built-in IExpress (no installs) |
+| `get-presentmon.bat` | Download PresentMon so the FPS Benchmark works |
 | `tweaks.py` | All 155 tweak definitions (single source of truth) |
 | `build_hta.py` | Regenerates `PC-Tweaker.hta` from `tweaks.py` |
 | `pc_tweaker.py` | Optional Python/tkinter version of the app |

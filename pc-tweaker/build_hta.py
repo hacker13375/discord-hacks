@@ -264,6 +264,14 @@ input[type=range]::-ms-thumb { width: 16px; height: 16px; border-radius: 50%; ba
 .btab th { color: #8a90a0; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
 .btab td:first-child { color: #b9bfcc; }
 .btab td { font-weight: 600; }
+.bargrp { margin: 12px 0; }
+.barlbl { font-size: 12px; color: #8a90a0; margin-bottom: 4px; }
+.barrow { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.bcap { width: 48px; font-size: 11px; color: #8a90a0; }
+.bar { flex: 1; height: 15px; background: rgba(255,255,255,0.07); border-radius: 8px; overflow: hidden; }
+.fillb { height: 100%; background: #6b7280; border-radius: 8px; transition: width .4s ease; }
+.filla { height: 100%; background: #5865f2; border-radius: 8px; transition: width .4s ease; }
+.bval { width: 56px; text-align: right; font-size: 12px; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -339,9 +347,15 @@ input[type=range]::-ms-thumb { width: 16px; height: 16px; border-radius: 50%; ba
     </div>
     <div class="sect">Results</div>
     <div id="benchres" class="res"></div>
+    <div id="benchbars"></div>
+    <div class="sect">History</div>
+    <div id="benchhist" class="res" style="max-height:150px"></div>
     <div class="note" style="margin-top:8px">Tip: run as admin, start your game, click Detect then Alt-Tab to the game,
       then Capture while actually playing so frames are rendered.</div>
-    <div class="btn acc closebtn" id="closebench">Close</div>
+    <div style="display:flex; gap:8px; margin-top:18px">
+      <div class="btn" id="benchopen">Open bench folder</div>
+      <div class="btn acc" id="closebench" style="flex:1">Close</div>
+    </div>
   </div>
 </div>
 
@@ -352,6 +366,7 @@ input[type=range]::-ms-thumb { width: 16px; height: 16px; border-radius: 50%; ba
     <div class="sub" id="ressub"></div>
     <div class="res" id="resbody"></div>
     <div style="display:flex; gap:8px; margin-top:18px">
+      <div class="btn" id="retryfail" style="display:none">Retry failed</div>
       <div class="btn" id="copyres">Copy list</div>
       <div class="btn acc" id="closeres" style="flex:1">Close</div>
     </div>
@@ -382,7 +397,7 @@ var EFFECTS = [["stars", "\u2726 Stars"], ["network", "\u2b22 Particles"], ["mat
     ["rain", "\u2591 Rain"], ["fireflies", "\u2727 Fireflies"], ["confetti", "\u2766 Confetti"], ["off", "\u25a2 None"]];
 var FX = { mode: "stars", speed: 1.0, density: 1.0, glow: true, accent: "#5865f2", dim: 0.0, perf: false };
 var BG = "#0d0e12";
-var lastRunByName = {}, lastSummary = "", lastResText = "";
+var lastRunByName = {}, lastSummary = "", lastResText = "", lastDir = "on";
 var CONFETTI = ["#ff4d6d", "#f5a623", "#22c55e", "#38bdf8", "#8b5cf6", "#ffffff"];
 var PROFILES = [
     ["\ud83c\udfae Gaming", ["Enable Game Mode", "Disable Game DVR (user)", "Disable Game DVR (policy)",
@@ -462,6 +477,7 @@ function applyAccent() {
         ".chip:hover{border-color:" + a + ";}" +
         ".introttl{text-shadow:0 0 34px " + hexToRgba(a, 0.7) + ";}" +
         ".glowbar{background:linear-gradient(90deg,transparent," + a + ",transparent);background-size:200% 100%;}" +
+        ".filla{background:" + a + ";}" +
         ".brand .t{text-shadow:0 0 18px " + hexToRgba(a, 0.6) + ";}";
 }
 function applyDim() { try { $("dim").style.opacity = "" + FX.dim; } catch (e) {} }
@@ -786,8 +802,9 @@ function init() {
     onClick($("closeres"), function () { $("resov").className = "overlay"; });
     // benchmark
     benchStatus(); renderBench();
-    onClick($("openbench"), function () { benchStatus(); renderBench(); $("benchov").className = "overlay show"; });
+    onClick($("openbench"), function () { benchStatus(); renderBench(); renderHistory(); $("benchov").className = "overlay show"; });
     onClick($("closebench"), function () { $("benchov").className = "overlay"; });
+    onClick($("benchopen"), function () { try { sh().Run('explorer "' + benchDir() + '"', 1, false); } catch (e) {} });
     onClick($("bdetect"), detectFg);
     onClick($("bcapbefore"), function () { capture("before"); });
     onClick($("bcapafter"), function () { capture("after"); });
@@ -796,6 +813,14 @@ function init() {
     onClick($("copyres"), function () {
         try { window.clipboardData.setData("Text", lastResText); toast("Results copied to clipboard."); }
         catch (e) { toast("Copy not available."); }
+    });
+    onClick($("retryfail"), function () {
+        var names = [], k, i;
+        for (k in lastRunByName) if (lastRunByName[k] === "fail") names.push(k);
+        if (!names.length) { toast("No failed tweaks to retry."); return; }
+        for (i = 0; i < sel.length; i++) sel[i] = false;
+        for (i = 0; i < TWEAKS.length; i++) if (indexOf(names, TWEAKS[i].name) >= 0) sel[i] = true;
+        renderList(); $("resov").className = "overlay"; runSelected(lastDir);
     });
 
     // click outside a panel closes the overlay
@@ -834,6 +859,7 @@ function applyProfile(prof) {
 }
 
 function runSelected(dir) {
+    lastDir = dir;
     var list = selected();
     if (!list.length) { toast("Nothing selected. Tick some tweaks first."); return; }
     if (!isAdmin()) { if (!confirm("You are not running as administrator - HKLM/service tweaks will fail.\n\nContinue anyway? (Cancel, then click the admin link to restart elevated.)")) return; }
@@ -867,6 +893,7 @@ function runSelected(dir) {
             oks.join("<br>") + '</div>';
         if (!body) body = "Nothing ran.";
         $("resbody").innerHTML = body;
+        $("retryfail").style.display = fails.length ? "" : "none";
         renderList();
         $("resov").className = "overlay show";
     }, 60);
@@ -980,7 +1007,7 @@ function capture(which) {
         var st = parseCsv(csv);
         if (!st) { $("benchres").innerHTML = '<span class="fail">No frames captured for "' + esc(name) +
             '". Check the game was running & rendering, the name is exact, and you are admin.</span>'; return; }
-        BENCH[which] = st; renderBench();
+        BENCH[which] = st; logHistory(which, name, st); renderBench(); renderHistory();
     }, (dur + 4) * 1000);
 }
 function fmt(n) { return (Math.round(n * 10) / 10).toFixed(1); }
@@ -988,6 +1015,13 @@ function delta(a, b) {
     if (a == null || b == null) return "";
     var d = b - a, p = a ? (d / a * 100) : 0, cls = d >= 0 ? "ok" : "fail", s = d >= 0 ? "+" : "";
     return '<span class="' + cls + '">' + s + fmt(d) + " (" + s + fmt(p) + "%)</span>";
+}
+function bar(label, bv, av) {
+    var mx = Math.max(bv || 0, av || 0, 1);
+    var bw = bv ? Math.round(bv / mx * 100) : 0, aw = av ? Math.round(av / mx * 100) : 0;
+    return '<div class="bargrp"><div class="barlbl">' + label + '</div>' +
+        '<div class="barrow"><span class="bcap">Before</span><div class="bar"><div class="fillb" style="width:' + bw + '%"></div></div><span class="bval">' + (bv ? fmt(bv) : "-") + '</span></div>' +
+        '<div class="barrow"><span class="bcap">After</span><div class="bar"><div class="filla" style="width:' + aw + '%"></div></div><span class="bval">' + (av ? fmt(av) : "-") + '</span></div></div>';
 }
 function renderBench() {
     var b = BENCH.before, a = BENCH.after;
@@ -1002,6 +1036,33 @@ function renderBench() {
     if (a) h += '<div class="note">After: ' + a.frames + " frames captured.</div>";
     if (!b && !a) h = '<span class="note">No captures yet. Enter your game, then Capture BEFORE.</span>';
     $("benchres").innerHTML = h;
+    var bars = "";
+    if (b || a) bars = bar("Average FPS", b ? b.avg : 0, a ? a.avg : 0) +
+        bar("1% low FPS", b ? b.low1 : 0, a ? a.low1 : 0) +
+        bar("0.1% low FPS", b ? b.low01 : 0, a ? a.low01 : 0);
+    $("benchbars").innerHTML = bars;
+}
+function logHistory(which, name, st) {
+    try {
+        var f = fso().OpenTextFile(benchDir() + "\\history.log", 8, true);
+        f.WriteLine(new Date().toLocaleString() + "  |  " + which + "  |  " + name +
+            "  |  avg " + fmt(st.avg) + "  1% " + fmt(st.low1) + "  0.1% " + fmt(st.low01) + "  (" + st.frames + "f)");
+        f.Close();
+    } catch (e) {}
+}
+function renderHistory() {
+    var out = [];
+    try {
+        var p = benchDir() + "\\history.log";
+        if (fso().FileExists(p)) {
+            var f = fso().OpenTextFile(p, 1), t = f.ReadAll(); f.Close();
+            var lines = t.split(/\r?\n/), i;
+            for (i = 0; i < lines.length; i++) if (lines[i]) out.push(lines[i]);
+        }
+    } catch (e) {}
+    var last = out.slice(Math.max(0, out.length - 10)), html = "", j;
+    for (j = last.length - 1; j >= 0; j--) html += esc(last[j]) + "<br>";
+    $("benchhist").innerHTML = html || '<span class="note">No history yet.</span>';
 }
 
 /* ---------- toast ---------- */

@@ -25,7 +25,8 @@ This is the version with the amazing animated UI:
   🧹 Debloat, ⚡ Performance, ⭐ Safe essentials. A profile *selects* the relevant
   tweaks so you can review them, then hit Apply.
 - Sidebar categories, instant search filter, custom toggle switches, risk badges,
-  and a results screen.
+  and a results screen with **✓ Applied / ✗ Failed** groups, a **Retry failed** button,
+  and Copy-list.
 
 Click **⚙ Customize look** (bottom-left) to change any of it.
 
@@ -84,8 +85,10 @@ script can, so it uses the same ETW-based method that real overlays use.
 5. Click **Capture AFTER**.
 
 You get a side-by-side table: **Average / 1% low / 0.1% low / Min / Max FPS**, with the
-change and percentage for each. (1% and 0.1% lows are the stutter metrics that matter
-most for "smoothness".)
+change and percentage for each, plus **before/after bar graphs** and a **history log**
+(every capture is appended to `%USERPROFILE%\PCTweaker\bench\history.log`, and the panel
+shows the last 10). "Open bench folder" opens that folder. (1% and 0.1% lows are the
+stutter metrics that matter most for "smoothness".)
 
 > Requires admin (PresentMon uses ETW), and the game must actually be rendering
 > frames during the capture window.
